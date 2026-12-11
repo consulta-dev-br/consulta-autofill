@@ -1,5 +1,11 @@
 # @consulta-dev/autofill
 
+## 0.1.14
+
+### Patch Changes
+
+- Harden the direct scanner lifecycle: prevent unhandled runtime load rejections, supersede in-flight decode requests instead of dropping their abort handle, and surface form-fill failures as `consulta:error` instead of an unhandled exception.
+
 ## 0.1.13
 
 ### Patch Changes
