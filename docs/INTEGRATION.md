@@ -2,7 +2,7 @@
 
 O Consulta Autofill preenche formulários a partir de CNH-e, CRLV-e, CIN e outros documentos oficiais compatíveis sem colocar a API key no navegador. O componente abre um único card direto para câmera, imagem, PDF e revisão; o seu servidor cria a sessão e encaminha o QR para a API Consulta.
 
-> A beta [`v0.1.14`](https://github.com/consulta-dev-br/consulta-autofill/releases/tag/v0.1.14) está disponível pelo CDN oficial e pela GitHub Release. Os pacotes npm ainda aguardam Trusted Publishing; em produção, use a URL exata do CDN e o `integrity` do manifest, nunca uma URL de branch Git.
+> A beta [`v0.1.15`](https://github.com/consulta-dev-br/consulta-autofill/releases/tag/v0.1.15) está disponível pelo CDN oficial e pela GitHub Release. Os pacotes npm ainda aguardam Trusted Publishing; em produção, use a URL exata do CDN e o `integrity` do manifest, nunca uma URL de branch Git.
 
 ## 1. Configure o servidor do parceiro
 
@@ -47,7 +47,7 @@ Carregue uma versão exata pelo CDN oficial. Quando os pacotes npm estiverem dis
 ```html
 <script
   type="module"
-  src="https://cdn.consulta.dev.br/autofill/v0.1.14/consulta-autofill.min.js"
+  src="https://cdn.consulta.dev.br/autofill/v0.1.15/consulta-autofill.min.js"
   integrity="sha384-FnsxNE6Pej9ohkx8M2lO1+YMRdAUyY882uS9oaoZfj/ljWcvdM+xIMr2THpdQe1D"
   crossorigin="anonymous"></script>
 ```
