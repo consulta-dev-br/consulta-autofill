@@ -112,7 +112,7 @@ static IResult? Guard(HttpRequest request, HttpResponse response, PartnerSetting
     return null;
 }
 
-static bool ValidDocumentType(string? value) => value is "auto" or "cnh-e" or "crlv-e";
+static bool ValidDocumentType(string? value) => value is "auto" or "cnh-e" or "crlv-e" or "cin" or "other";
 
 static bool ValidDecode(DecodeInput input) => input.ProtocolVersion == 1
     && input.IncludePhoto is not null

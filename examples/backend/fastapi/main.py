@@ -33,7 +33,7 @@ class StrictModel(BaseModel):
 
 class SessionPayload(StrictModel):
     protocol_version: Literal[1]
-    document_type: Literal["auto", "cnh-e", "crlv-e"]
+    document_type: Literal["auto", "cnh-e", "crlv-e", "cin", "other"]
 
 
 class DecodePayload(StrictModel):

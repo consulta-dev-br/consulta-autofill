@@ -15,6 +15,12 @@ if (publisherArguments.some((argument) => argument !== "--dry-run")) {
   throw new Error("Uso: node scripts/publish-cdn-release.mjs [--dry-run].");
 }
 
+// Publishing is reserved to the Release artifacts workflow (environment
+// approval + verified artifacts). Locally, only --dry-run is allowed.
+if (!dryRun && process.env.GITHUB_ACTIONS !== "true") {
+  throw new Error("Publicação no CDN só é permitida a partir do GitHub Actions; localmente use --dry-run.");
+}
+
 function digest(bytes, algorithm = "sha256") {
   return createHash(algorithm).update(bytes).digest("hex");
 }

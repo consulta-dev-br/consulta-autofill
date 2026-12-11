@@ -116,7 +116,7 @@ class PartnerBridgeController {
   }
 
   private static boolean validDocumentType(String value) {
-    return "auto".equals(value) || "cnh-e".equals(value) || "crlv-e".equals(value);
+    return "auto".equals(value) || "cnh-e".equals(value) || "crlv-e".equals(value) || "cin".equals(value) || "other".equals(value);
   }
 
   private static boolean validDecode(DecodeInput input) {

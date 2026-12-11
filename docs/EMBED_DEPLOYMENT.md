@@ -45,9 +45,11 @@ X-Content-Type-Options: nosniff
 Adapte a lista de `script-src`, `style-src`, `connect-src` e `worker-src`
 somente aos domínios versionados realmente usados no release. Os Workers do PDF
 e do QR, o WASM e a folha de estilos precisam ser entregues por essa allowlist; nunca
-habilite `unsafe-eval`, `unsafe-inline` ou `*` como atalho. O CSS do embed é
-emitido como asset estático versionado e `script-src` jamais pode receber uma
-exceção inline.
+habilite `unsafe-eval`, `unsafe-inline` ou `*` como atalho. A única exceção
+necessária é `'wasm-unsafe-eval'` em `script-src` quando o motor WASM de QR
+roda no shell — ela libera apenas compilação WebAssembly, não `eval` de
+JavaScript. O CSS do embed é emitido como asset estático versionado e
+`script-src` jamais pode receber uma exceção inline.
 
 O parceiro também precisa permitir o iframe na página pai:
 
@@ -56,8 +58,13 @@ Content-Security-Policy: frame-src https://embed.consulta.dev.br
 Permissions-Policy: camera=(self "https://embed.consulta.dev.br")
 ```
 
-O componente já fornece `sandbox="allow-scripts allow-same-origin"` e
-`allow="camera"`. Não adicione `allow-popups`, `allow-forms`,
+O pacote **não** fornece esse iframe: o `<consulta-autofill>` do caminho
+direto não cria elemento `<iframe>` algum. Quem usa o shell legado precisa
+criar o iframe na página pai e fornecer
+`sandbox="allow-scripts allow-same-origin"` e `allow="camera"` por conta
+própria, implementando também o lado pai do handshake (`MessageChannel`,
+validação de `origin`/`source`/nonce — ver o contrato em
+`packages/autofill/contracts/`). Não adicione `allow-popups`, `allow-forms`,
 `allow-top-navigation` ou permissões de dispositivo adicionais.
 
 ## Ativos imutáveis
@@ -112,6 +119,28 @@ usa cookies, o CDN precisa responder seus assets imutáveis com
 A autorização continua no bootstrap de curta duração, que só devolve a
 configuração ao `Origin` vinculado à sessão; CORS do arquivo público não é a
 fronteira de autorização.
+
+## Runtime direto: modelo de confiança e CSP do parceiro
+
+No caminho padrão, o Web Component importa dinamicamente o runtime
+(`direct_scanner_url`) retornado pela sessão do servidor Consulta — via
+ponte same-origin do parceiro — e o monta no Shadow DOM **na origem da
+página parceira, sem isolamento de iframe**. Trate a resposta de sessão
+como fronteira de confiança: o parceiro só deve aceitar esse fluxo do
+próprio backend (`endpoint` same-origin), nunca de uma URL escolhida pelo
+navegador. A autorização continua server-side (projeto + origem + sessão
+curta); o isolamento do shell legado não se aplica a esse caminho.
+
+Uma CSP estrita do parceiro precisa liberar, no mínimo:
+
+```http
+Content-Security-Policy: script-src 'self' https://cdn.consulta.dev.br 'wasm-unsafe-eval'; worker-src 'self' blob: https://cdn.consulta.dev.br; style-src 'self' 'unsafe-inline'; connect-src 'self' https://consulta.dev.br https://cdn.consulta.dev.br; img-src 'self' blob: data:; media-src 'self' blob:
+```
+
+`'unsafe-inline'` em `style-src` é necessário porque o componente injeta
+seus estilos no Shadow DOM; `'wasm-unsafe-eval'` libera apenas a compilação
+do motor de QR. Sem essas diretivas o scanner pode ser bloqueado
+silenciosamente pelo navegador.
 
 ## Checklist operacional
 
