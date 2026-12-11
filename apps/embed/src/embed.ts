@@ -475,10 +475,10 @@ class EmbedController {
     return this.pdfPromise;
   }
 
-  private async scanImage(image: ImageData): Promise<Uint8Array | null> {
+  private async scanImage(image: ImageData, exhaustive = false): Promise<Uint8Array | null> {
     try {
       const scanner = await this.prepareScanner();
-      return await scanner.scan(image);
+      return await scanner.scan(image, { exhaustive });
     } finally {
       // The Worker owns the transferred buffer after postMessage; in the
       // compatibility path this clears the main-thread copy instead.
@@ -550,7 +550,7 @@ class EmbedController {
     if (!pdf && !file.type.startsWith("image/")) return this.error("Envie uma imagem (JPG, PNG ou WebP) ou um PDF.");
     this.stopCamera(); this.loading("Lendo o documento", pdf ? "Procurando o QR nas páginas iniciais do PDF…" : "Procurando o QR na imagem…");
     try {
-      const payload = pdf ? await this.scanPdf(file) : await this.scanImage(await this.imageDataFromFile(file));
+      const payload = pdf ? await this.scanPdf(file) : await this.scanImage(await this.imageDataFromFile(file), true);
       if (!payload) throw new Error("Não encontramos um QR Code neste arquivo.");
       this.payload = payload; this.metric("qr_found"); this.setStatus("QR Code encontrado."); this.confirmPayload();
     } catch (cause) {
@@ -577,7 +577,7 @@ class EmbedController {
           const image = context.getImageData(0, 0, canvas.width, canvas.height);
           let result: Uint8Array | null;
           try {
-            result = await this.scanImage(image);
+            result = await this.scanImage(image, true);
           } finally {
             canvas.width = 1;
             canvas.height = 1;

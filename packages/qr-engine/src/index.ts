@@ -10,9 +10,18 @@ let activeZXingEngines = 0;
 /** Bytes extracted from a QR Code. Decoding the official document remains private. */
 export type QrPayloadBytes = Uint8Array;
 
+export interface QrScanOptions {
+  /**
+   * Retry with alternative binarizers and scales when the first pass finds
+   * nothing. Intended for one-shot file/PDF scans; camera loops should keep
+   * the default single fast pass per frame.
+   */
+  exhaustive?: boolean;
+}
+
 export interface QrEngine {
   prepare(): Promise<void>;
-  scan(input: ImageData | Blob): Promise<QrPayloadBytes | null>;
+  scan(input: ImageData | Blob, options?: QrScanOptions): Promise<QrPayloadBytes | null>;
   dispose(): void;
 }
 
@@ -81,6 +90,57 @@ function isRgbaPixmap(value: unknown): value is RgbaPixmap {
   }
   const pixelCount = width * height;
   return pixelCount <= MAX_QR_PIXELS && data.byteLength === pixelCount * 4;
+}
+
+/**
+ * Resamples an RGBA pixmap for exhaustive retry passes: area averaging when
+ * shrinking (averaging whole module cells preserves dense-code contrast),
+ * nearest neighbour when enlarging (keeps module edges crisp). Pure JS so it
+ * behaves identically on the main thread and in the QR Worker.
+ */
+export function rescaleRgbaPixmap(pixmap: RgbaPixmap, scale: number): RgbaPixmap {
+  const width = Math.max(1, Math.round(pixmap.width * scale));
+  const height = Math.max(1, Math.round(pixmap.height * scale));
+  if (width === pixmap.width && height === pixmap.height) return pixmap;
+  const data = new Uint8ClampedArray(width * height * 4);
+  const source = pixmap.data;
+  for (let y = 0; y < height; y += 1) {
+    const sourceY0 = Math.floor((y * pixmap.height) / height);
+    const sourceY1 = Math.max(sourceY0 + 1, Math.floor(((y + 1) * pixmap.height) / height));
+    for (let x = 0; x < width; x += 1) {
+      const sourceX0 = Math.floor((x * pixmap.width) / width);
+      const sourceX1 = Math.max(sourceX0 + 1, Math.floor(((x + 1) * pixmap.width) / width));
+      const target = (y * width + x) * 4;
+      if (scale >= 1) {
+        const offset = (sourceY0 * pixmap.width + sourceX0) * 4;
+        data[target] = source[offset];
+        data[target + 1] = source[offset + 1];
+        data[target + 2] = source[offset + 2];
+        data[target + 3] = source[offset + 3];
+      } else {
+        let red = 0;
+        let green = 0;
+        let blue = 0;
+        let alpha = 0;
+        let count = 0;
+        for (let sy = sourceY0; sy < sourceY1; sy += 1) {
+          for (let sx = sourceX0; sx < sourceX1; sx += 1) {
+            const offset = (sy * pixmap.width + sx) * 4;
+            red += source[offset];
+            green += source[offset + 1];
+            blue += source[offset + 2];
+            alpha += source[offset + 3];
+            count += 1;
+          }
+        }
+        data[target] = red / count;
+        data[target + 1] = green / count;
+        data[target + 2] = blue / count;
+        data[target + 3] = alpha / count;
+      }
+    }
+  }
+  return { data, width, height };
 }
 
 function isModuleFactory(value: unknown): value is ConsultaQrOnlyModuleFactory {
@@ -169,17 +229,50 @@ export class ZXingWasmQrEngine implements QrEngine {
     await this.preparation;
   }
 
-  async scan(input: ImageData | Blob): Promise<QrPayloadBytes | null> {
+  async scan(input: ImageData | Blob, options?: QrScanOptions): Promise<QrPayloadBytes | null> {
     await this.prepare();
-    const [result] = await readBarcodes(input, {
-      formats: ["QRCode"],
-      maxNumberOfSymbols: 1,
-      tryHarder: true,
-      tryRotate: true,
-      tryInvert: true,
-      tryDownscale: true,
-    });
-    return result?.bytes ? result.bytes.slice() : null;
+    const attempt = async (
+      attemptInput: ImageData | Blob,
+      binarizer: "LocalAverage" | "GlobalHistogram" | "FixedThreshold",
+    ): Promise<QrPayloadBytes | null> => {
+      const [result] = await readBarcodes(attemptInput, {
+        formats: ["QRCode"],
+        maxNumberOfSymbols: 1,
+        tryHarder: true,
+        tryRotate: true,
+        tryInvert: true,
+        tryDownscale: true,
+        binarizer,
+      });
+      return result?.bytes ? result.bytes.slice() : null;
+    };
+
+    const first = await attempt(input, "LocalAverage");
+    if (first || !options?.exhaustive) return first;
+
+    // One-shot retries for still images (file/PDF): patterned document
+    // backgrounds and dense codes often need a different binarizer or scale
+    // than the camera-friendly default pass above.
+    for (const binarizer of ["GlobalHistogram", "FixedThreshold"] as const) {
+      const result = await attempt(input, binarizer);
+      if (result) return result;
+    }
+    if (typeof Blob !== "undefined" && input instanceof Blob) return null;
+
+    const image = input as ImageData;
+    const pixmap: RgbaPixmap = { data: image.data, width: image.width, height: image.height };
+    const variants: RgbaPixmap[] = [];
+    if (image.width >= 16 && image.height >= 16) variants.push(rescaleRgbaPixmap(pixmap, 0.5));
+    if (image.width * image.height <= 1_048_576) variants.push(rescaleRgbaPixmap(pixmap, 2));
+    for (const variant of variants) {
+      if (variant === pixmap) continue;
+      const variantImage = new ImageData(new Uint8ClampedArray(variant.data), variant.width, variant.height);
+      for (const binarizer of ["LocalAverage", "GlobalHistogram"] as const) {
+        const result = await attempt(variantImage, binarizer);
+        if (result) return result;
+      }
+    }
+    return null;
   }
 
   dispose(): void {
@@ -315,10 +408,14 @@ export class FallbackQrEngine implements QrEngine {
     await this.preparation;
   }
 
-  async scan(input: ImageData | Blob): Promise<QrPayloadBytes | null> {
+  async scan(input: ImageData | Blob, options?: QrScanOptions): Promise<QrPayloadBytes | null> {
     await this.prepare();
     if (!this.selected) throw new Error("Nenhum leitor QR está disponível.");
-    return this.selected.scan(input);
+    const result = await this.selected.scan(input, options);
+    // Exhaustive still-image scans may cross engines when the selected one
+    // finds nothing; thrown errors keep propagating (see class note above).
+    if (result || !options?.exhaustive || this.selected !== this.options.primary) return result;
+    return this.options.fallback.scan(input, options);
   }
 
   dispose(): void {
