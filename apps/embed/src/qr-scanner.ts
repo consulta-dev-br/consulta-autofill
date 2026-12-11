@@ -1,4 +1,4 @@
-import { ConsultaQrOnlyEngine, FallbackQrEngine, ZXingWasmQrEngine, type QrEngine } from "@consulta-dev/qr-engine";
+import { ConsultaQrOnlyEngine, FallbackQrEngine, ZXingWasmQrEngine, type QrEngine, type QrScanOptions } from "@consulta-dev/qr-engine";
 import {
   MAX_QR_PIXELS,
   QR_WORKER_PROTOCOL_VERSION,
@@ -63,7 +63,7 @@ class QrWorkerClient {
     await this.ready;
   }
 
-  async scan(image: ImageData): Promise<Uint8Array | null> {
+  async scan(image: ImageData, exhaustive = false): Promise<Uint8Array | null> {
     await this.prepare();
     if (this.disposed) throw new Error("O Worker QR já foi descartado.");
     const { data, width, height } = image;
@@ -84,7 +84,7 @@ class QrWorkerClient {
     return new Promise<Uint8Array | null>((resolve, reject) => {
       this.pending.set(id, { resolve, reject });
       try {
-        this.worker.postMessage({ type: "scan", version: QR_WORKER_PROTOCOL_VERSION, id, width, height, pixels: buffer }, [buffer]);
+        this.worker.postMessage({ type: "scan", version: QR_WORKER_PROTOCOL_VERSION, id, width, height, pixels: buffer, exhaustive }, [buffer]);
       } catch (cause) {
         this.pending.delete(id);
         if (buffer.byteLength) new Uint8Array(buffer).fill(0);
@@ -189,12 +189,12 @@ export class EmbedQrScanner implements QrEngine {
     }
   }
 
-  async scan(input: ImageData | Blob): Promise<Uint8Array | null> {
+  async scan(input: ImageData | Blob, options?: QrScanOptions): Promise<Uint8Array | null> {
     this.assertActive();
     if (input instanceof Blob) throw new Error("O Worker QR recebe pixels RGBA, não arquivos codificados.");
     await this.prepare();
-    if (this.worker && !this.fallbackActive) return this.worker.scan(input);
-    return this.fallback.scan(input);
+    if (this.worker && !this.fallbackActive) return this.worker.scan(input, options?.exhaustive ?? false);
+    return this.fallback.scan(input, options);
   }
 
   /** True only after the Worker passed its configuration handshake. */

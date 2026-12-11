@@ -49,7 +49,7 @@ function wipeUnknownPixels(value: unknown): void {
   if (value instanceof ArrayBuffer) new Uint8Array(value).fill(0);
 }
 
-async function scan(id: number, width: number, height: number, pixelsBuffer: ArrayBuffer): Promise<void> {
+async function scan(id: number, width: number, height: number, pixelsBuffer: ArrayBuffer, exhaustive = false): Promise<void> {
   if (!engine) {
     wipeUnknownPixels(pixelsBuffer);
     post({ type: "error", version: QR_WORKER_PROTOCOL_VERSION, id, code: "NOT_READY" });
@@ -66,7 +66,7 @@ async function scan(id: number, width: number, height: number, pixelsBuffer: Arr
   let result: Uint8Array | null = null;
   let output: Uint8Array | null = null;
   try {
-    result = await engine.scan({ data: pixels, width, height } as ImageData);
+    result = await engine.scan({ data: pixels, width, height } as ImageData, { exhaustive });
     if (!result) {
       post({ type: "result", version: QR_WORKER_PROTOCOL_VERSION, id, payload: null });
       return;
@@ -117,5 +117,5 @@ worker.onmessage = (event) => {
     worker.close();
     return;
   }
-  void scan(message.id, message.width, message.height, message.pixels);
+  void scan(message.id, message.width, message.height, message.pixels, message.exhaustive ?? false);
 };

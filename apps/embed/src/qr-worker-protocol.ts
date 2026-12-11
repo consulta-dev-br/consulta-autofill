@@ -9,7 +9,7 @@ export type QrWorkerConfiguration = {
 
 export type QrWorkerRequest =
   | { type: "configure"; version: number; configuration: QrWorkerConfiguration }
-  | { type: "scan"; version: number; id: number; width: number; height: number; pixels: ArrayBuffer }
+  | { type: "scan"; version: number; id: number; width: number; height: number; pixels: ArrayBuffer; exhaustive?: boolean }
   | { type: "dispose"; version: number };
 
 export type QrWorkerErrorCode = "CONFIGURATION_FAILED" | "NOT_READY" | "BUSY" | "SCAN_FAILED";
@@ -54,7 +54,7 @@ export function isQrWorkerRequest(value: unknown): value is QrWorkerRequest {
   if (!record(value) || value.version !== QR_WORKER_PROTOCOL_VERSION || typeof value.type !== "string") return false;
   if (value.type === "configure") return isQrWorkerConfiguration(value.configuration);
   if (value.type === "dispose") return true;
-  return value.type === "scan" && validId(value.id) && validDimensions(value) && value.pixels instanceof ArrayBuffer && value.pixels.byteLength === value.width * value.height * 4;
+  return value.type === "scan" && validId(value.id) && validDimensions(value) && value.pixels instanceof ArrayBuffer && value.pixels.byteLength === value.width * value.height * 4 && (value.exhaustive === undefined || typeof value.exhaustive === "boolean");
 }
 
 export function isQrWorkerResponse(value: unknown): value is QrWorkerResponse {
