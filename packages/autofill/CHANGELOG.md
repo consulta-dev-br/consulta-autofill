@@ -1,5 +1,11 @@
 # @consulta-dev/autofill
 
+## 0.1.15
+
+### Patch Changes
+
+- Retry file and PDF scans exhaustively (alternative binarizers and scales) so dense QR codes on patterned document photos are found reliably.
+
 ## 0.1.14
 
 ### Patch Changes
