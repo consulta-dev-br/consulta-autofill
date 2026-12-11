@@ -271,6 +271,9 @@ export class ConsultaAutofillElement extends HTMLElementBase {
       this.reportedMetrics.clear();
       this.metricsOpened = false;
       const runtimePromise = this.loadDirectRuntime(session);
+      // If the bootstrap below fails first, this pre-attached handler prevents
+      // an unhandled rejection; awaiting runtimePromise still surfaces errors.
+      runtimePromise.catch(() => undefined);
       const config = await this.bootstrapDirectSession(session, abort.signal);
       const runtime = await runtimePromise;
       const modal = this.currentModal();
@@ -439,7 +442,11 @@ export class ConsultaAutofillElement extends HTMLElementBase {
 
   private async decodePayload(payloadBase64: string, includePhoto: boolean): Promise<AutofillDecodeData> {
     if (!this.session) throw new Error("A sessão Autofill foi encerrada.");
-    this.requestAbort = new AbortController();
+    // Supersede any in-flight request instead of dropping its abort handle:
+    // a stale controller must never be able to clear the current one.
+    this.requestAbort?.abort();
+    const abort = new AbortController();
+    this.requestAbort = abort;
     try {
       const response = await fetch(this.partnerEndpoint("decode"), {
         method: "POST",
@@ -451,7 +458,7 @@ export class ConsultaAutofillElement extends HTMLElementBase {
           payload_base64: payloadBase64,
           include_photo: includePhoto,
         }),
-        signal: this.requestAbort.signal,
+        signal: abort.signal,
       });
       const body: unknown = await response.json().catch(() => null);
       if (!isDecodeResponse(body)) throw new Error("O endpoint de decode retornou uma resposta incompatível.");
@@ -464,7 +471,7 @@ export class ConsultaAutofillElement extends HTMLElementBase {
       });
       return body.data;
     } finally {
-      this.requestAbort = null;
+      if (this.requestAbort === abort) this.requestAbort = null;
     }
   }
 
@@ -477,7 +484,13 @@ export class ConsultaAutofillElement extends HTMLElementBase {
     for (const [key, value] of Object.entries(fields)) {
       if (typeof value === "string") safeFields[key] = value;
     }
-    const detail = this.fillFields(safeFields, document);
+    let detail: FilledDetail;
+    try {
+      detail = this.fillFields(safeFields, document);
+    } catch (error) {
+      this.emitError(error instanceof Error ? error.message : "Não foi possível preencher o formulário.");
+      return;
+    }
     this.reportMetric("confirmed");
     this.emit("consulta:confirmed", { document, field_keys: Object.keys(safeFields) });
     this.reportMetric("filled");

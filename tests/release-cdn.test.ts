@@ -110,7 +110,7 @@ function writeFixture(assetPath = "cdn/embed/v1.0.0/assets/consulta-embed.js") {
   return directory;
 }
 
-function runPublisher(directory: string, options: { dryRun?: boolean; credentials?: boolean; expectedReleaseVersion?: string } = {}) {
+function runPublisher(directory: string, options: { dryRun?: boolean; credentials?: boolean; expectedReleaseVersion?: string; githubActions?: boolean } = {}) {
   const result = spawnSync(process.execPath, [publisher, ...(options.dryRun === false ? [] : ["--dry-run"])], {
     cwd: workspaceDirectory,
     encoding: "utf8",
@@ -124,6 +124,7 @@ function runPublisher(directory: string, options: { dryRun?: boolean; credential
       AWS_SECRET_ACCESS_KEY: options.credentials ? "test-secret-key" : "",
       AWS_SESSION_TOKEN: "",
       CONSULTA_EXPECTED_RELEASE_VERSION: options.expectedReleaseVersion || "",
+      GITHUB_ACTIONS: options.githubActions ? "true" : "",
     },
   });
   return { status: result.status, output: `${result.stdout}${result.stderr}` };
@@ -150,8 +151,15 @@ describe("CDN release publisher", () => {
     expect(result.output).toContain("precisa ser versionado pela release v1.0.0");
   });
 
-  it("requires S3 credentials before any non-dry-run upload", () => {
+  it("refuses any non-dry-run publish outside GitHub Actions", () => {
     const result = runPublisher(writeFixture(), { dryRun: false });
+
+    expect(result.status).not.toBe(0);
+    expect(result.output).toContain("Publicação no CDN só é permitida a partir do GitHub Actions");
+  });
+
+  it("requires S3 credentials before any non-dry-run upload", () => {
+    const result = runPublisher(writeFixture(), { dryRun: false, githubActions: true });
 
     expect(result.status).not.toBe(0);
     expect(result.output).toContain("Defina AWS_ACCESS_KEY_ID");

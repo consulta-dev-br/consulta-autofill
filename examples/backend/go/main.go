@@ -184,7 +184,7 @@ func decodeStrictJSON(writer http.ResponseWriter, request *http.Request, target 
 }
 
 func validSession(input sessionRequest) bool {
-	return input.ProtocolVersion == 1 && (input.DocumentType == "auto" || input.DocumentType == "cnh-e" || input.DocumentType == "crlv-e")
+	return input.ProtocolVersion == 1 && (input.DocumentType == "auto" || input.DocumentType == "cnh-e" || input.DocumentType == "crlv-e" || input.DocumentType == "cin" || input.DocumentType == "other")
 }
 
 func validDecode(input decodeRequest) bool {

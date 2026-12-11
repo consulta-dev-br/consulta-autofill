@@ -21,7 +21,7 @@ class ConsultaAutofillController extends Controller
         }
         $input = $request->validate([
             'protocol_version' => ['required', 'integer', 'in:1'],
-            'document_type' => ['required', 'string', 'in:auto,cnh-e,crlv-e'],
+            'document_type' => ['required', 'string', 'in:auto,cnh-e,crlv-e,cin,other'],
         ]);
 
         return $this->forward('/api/v1/autofill/sessions', [
