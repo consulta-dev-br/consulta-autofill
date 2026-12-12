@@ -1,5 +1,11 @@
 # @consulta-dev/autofill
 
+## 0.1.22
+
+### Patch Changes
+
+- Proper Portuguese labels for glued lowercase API field keys (documentoIdentidade, numeroFormularioRenach, primeiraHabilitacao, cpfCnpj…) in the review step.
+
 ## 0.1.21
 
 ### Patch Changes
