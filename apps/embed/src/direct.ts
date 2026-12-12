@@ -147,6 +147,21 @@ const REVIEW_FIELD_PRESENTATION: Record<string, ReviewFieldPresentation> = {
   orgao_expedidor: { label: "Órgão expedidor", order: 85 },
   local: { label: "Local de emissão", order: 86, wide: true },
   hash: { label: "Hash do documento", order: 87, wide: true },
+  data_expedicao: { label: "Data de expedição", order: 88 },
+  data_registro: { label: "Data de registro", order: 89 },
+  doc_identificacao: { label: "Doc. de identificação", order: 90, wide: true },
+  formacao_academica: { label: "Formação acadêmica", order: 91, wide: true },
+  local_expedicao: { label: "Local de expedição", order: 92, wide: true },
+  nome_pai: { label: "Nome do pai", order: 93, wide: true },
+  orgao_exp: { label: "Órgão expedidor", order: 94 },
+  titulacao: { label: "Titulação", order: 95, wide: true },
+  titulo_adicional: { label: "Título adicional", order: 96, wide: true },
+  validade_cip: { label: "Validade CIP", order: 97 },
+  via_documento: { label: "Via do documento", order: 98 },
+  habilitacao: { label: "Habilitação", order: 99, wide: true },
+  area_atuacao: { label: "Área de atuação", order: 100, wide: true },
+  identificacao: { label: "Identificação", order: 101, wide: true },
+  cidade_uf: { label: "Cidade/UF", order: 102 },
   license_plate: { label: "Placa", order: 110 },
   placa: { label: "Placa", order: 110 },
   renavam: { label: "RENAVAM", order: 120 },
@@ -176,11 +191,17 @@ const COMPACT_REVIEW_FIELD_PRESENTATION: Record<string, ReviewFieldPresentation>
   Object.entries(REVIEW_FIELD_PRESENTATION).map(([key, presentation]) => [compactReviewFieldKey(key), presentation]),
 );
 
-function reviewFieldPresentation(key: string): ReviewFieldPresentation {
-  return REVIEW_FIELD_PRESENTATION[key] || COMPACT_REVIEW_FIELD_PRESENTATION[compactReviewFieldKey(key)] || {
+function reviewFieldPresentation(key: string, documentType?: string): ReviewFieldPresentation {
+  const base = REVIEW_FIELD_PRESENTATION[key] || COMPACT_REVIEW_FIELD_PRESENTATION[compactReviewFieldKey(key)] || {
     label: key.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase()),
     order: Number.MAX_SAFE_INTEGER,
   };
+  // "Número da CNH" is only correct on an actual CNH; on other templates the
+  // same payload field is a generic registration number.
+  if (documentType && documentType !== "cnh-e" && ["numero_registro", "registro", "n_registro"].includes(key)) {
+    return { ...base, label: "Número de registro" };
+  }
+  return base;
 }
 
 /**
@@ -190,8 +211,11 @@ function reviewFieldPresentation(key: string): ReviewFieldPresentation {
  * disclosure. The extra inputs remain mounted, so confirmation never drops a
  * field just because the compact review starts closed.
  */
-function splitReviewFields(fields: OrderedReviewField[]): { primary: OrderedReviewField[]; additional: OrderedReviewField[] } {
+function splitReviewFields(fields: OrderedReviewField[], preserveOrder = false): { primary: OrderedReviewField[]; additional: OrderedReviewField[] } {
   if (fields.length <= MAX_PRIMARY_REVIEW_FIELDS) return { primary: fields, additional: [] };
+  if (preserveOrder) {
+    return { primary: fields.slice(0, MAX_PRIMARY_REVIEW_FIELDS), additional: fields.slice(MAX_PRIMARY_REVIEW_FIELDS) };
+  }
 
   const selected = new Set<string>();
   for (const field of fields) {
@@ -636,10 +660,16 @@ export class DirectScanner {
     const fields = document.createElement("div");
     fields.className = "review-fields";
     const inputs = new Map<string, HTMLInputElement>();
-    const orderedFields = Object.entries(this.result.fields)
-      .map(([key, value]) => ({ key, value, presentation: reviewFieldPresentation(key) }))
-      .sort((left, right) => left.presentation.order - right.presentation.order || left.presentation.label.localeCompare(right.presentation.label));
-    const { primary, additional } = splitReviewFields(orderedFields);
+    const documentType = this.result.document.type;
+    const presentedFields = Object.entries(this.result.fields)
+      .map(([key, value]) => ({ key, value, presentation: reviewFieldPresentation(key, documentType) }));
+    // Known document kinds keep the curated CNH/CRLV/CIN ordering. Generic
+    // ("other") templates keep the engine's payload order, which is the only
+    // meaningful ordering for documents we do not curate.
+    const orderedFields = documentType === "other"
+      ? presentedFields
+      : presentedFields.sort((left, right) => left.presentation.order - right.presentation.order || left.presentation.label.localeCompare(right.presentation.label));
+    const { primary, additional } = splitReviewFields(orderedFields, documentType === "other");
     const appendField = ({ key, value, presentation }: OrderedReviewField, target: HTMLElement) => {
       const field = document.createElement("div");
       field.className = "field";
