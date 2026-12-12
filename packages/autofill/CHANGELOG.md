@@ -1,5 +1,11 @@
 # @consulta-dev/autofill
 
+## 0.1.20
+
+### Patch Changes
+
+- Guard buffer wipes against detached ArrayBuffers (PDF.js/Worker transfers) so a successful PDF scan no longer surfaces a raw `%TypedArray%.prototype.fill` error.
+
 ## 0.1.19
 
 ### Patch Changes
