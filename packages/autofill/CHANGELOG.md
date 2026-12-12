@@ -1,5 +1,11 @@
 # @consulta-dev/autofill
 
+## 0.1.17
+
+### Patch Changes
+
+- Full-page file/PDF scans now also retry with sharpened imagery and a 3x3 overlapping tile grid, and PDFs render at up to 4x scale — dense QR codes anywhere on legacy layouts (e.g. CRLV 2021) are found reliably.
+
 ## 0.1.16
 
 ### Patch Changes
