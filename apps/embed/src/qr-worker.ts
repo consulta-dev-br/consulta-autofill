@@ -84,7 +84,11 @@ async function scan(id: number, width: number, height: number, pixelsBuffer: Arr
     output?.fill(0);
     post({ type: "error", version: QR_WORKER_PROTOCOL_VERSION, id, code: "SCAN_FAILED" });
   } finally {
-    pixels.fill(0);
+    try {
+      pixels.fill(0);
+    } catch {
+      // Buffer may already be detached by transfer; nothing left to wipe.
+    }
     scanning = false;
   }
 }

@@ -61,6 +61,18 @@ export type DirectScannerCallbacks = {
   error(message: string): void;
 };
 
+/**
+ * Best-effort wipe that never throws: buffers transferred to a Worker or to
+ * PDF.js may already be detached, and fill() on them raises TypeError.
+ */
+export function wipeBytes(bytes: Uint8Array | null | undefined): void {
+  try {
+    if (bytes && bytes.byteLength) bytes.fill(0);
+  } catch {
+    // Detached/out-of-bounds buffer: nothing left to wipe.
+  }
+}
+
 function base64(bytes: Uint8Array): string {
   let binary = "";
   for (let start = 0; start < bytes.length; start += 0x8000) {
@@ -98,7 +110,7 @@ function decodeResult(value: unknown): DecodedResult | null {
       const copy = new Uint8Array(bytes.byteLength);
       copy.set(bytes);
       photoUrl = URL.createObjectURL(new Blob([copy.buffer], { type: value.photo.mime_type }));
-      bytes.fill(0);
+      wipeBytes(bytes);
     }
   }
   return { document: { type: value.document.type, label: value.document.label }, fields, photoUrl };
@@ -610,7 +622,7 @@ export class DirectScanner {
       return null;
     } finally {
       await task.destroy();
-      bytes.fill(0);
+      wipeBytes(bytes);
     }
   }
 
@@ -843,7 +855,7 @@ export class DirectScanner {
   }
 
   private clearPayload(): void {
-    this.payload?.fill(0);
+    wipeBytes(this.payload);
     this.payload = null;
   }
 
