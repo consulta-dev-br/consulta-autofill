@@ -242,6 +242,8 @@ export class ConsultaAutofillElement extends HTMLElementBase {
   private session: AutofillSession | null = null;
   private requestAbort: AbortController | null = null;
   private trigger: HTMLButtonElement | null = null;
+  private preparation: Promise<{ session: AutofillSession; runtime: DirectScannerRuntime; config: DirectScannerConfig }> | null = null;
+  private opening = false;
   private previousFocus: HTMLElement | null = null;
   private readonly reportedMetrics = new Set<AutofillMetricEvent>();
   private metricsOpened = false;
@@ -257,15 +259,16 @@ export class ConsultaAutofillElement extends HTMLElementBase {
     this.destroy();
   }
 
-  /** Opens one direct, origin-bound Autofill dialog in the component Shadow DOM. */
-  async open(): Promise<void> {
-    if (this.modal || this.requestAbort) return;
+  /**
+   * Starts (once) the session + bootstrap + runtime download chain. Hover or
+   * focus on the trigger calls this via warmUp(), so the click usually finds
+   * everything ready instead of waiting on "Preparando o scanner…".
+   */
+  private startPreparation(): Promise<{ session: AutofillSession; runtime: DirectScannerRuntime; config: DirectScannerConfig }> {
+    if (this.preparation) return this.preparation;
     const abort = new AbortController();
     this.requestAbort = abort;
-    this.showLoading();
-    this.setTriggerBusy(true);
-
-    try {
+    const promise = (async () => {
       const session = await this.createPartnerSession(abort.signal);
       this.session = session;
       this.reportedMetrics.clear();
@@ -276,8 +279,37 @@ export class ConsultaAutofillElement extends HTMLElementBase {
       runtimePromise.catch(() => undefined);
       const config = await this.bootstrapDirectSession(session, abort.signal);
       const runtime = await runtimePromise;
+      return { session, runtime, config };
+    })();
+    this.preparation = promise;
+    promise.catch(() => {
+      if (this.preparation === promise) {
+        this.preparation = null;
+        this.session = null;
+        if (this.requestAbort === abort) this.requestAbort = null;
+      }
+    });
+    return promise;
+  }
+
+  private readonly warmUp = (): void => {
+    if (this.modal || this.opening) return;
+    void this.startPreparation().catch(() => undefined);
+  };
+
+  /** Opens one direct, origin-bound Autofill dialog in the component Shadow DOM. */
+  async open(): Promise<void> {
+    if (this.modal || this.opening) return;
+    this.opening = true;
+    const preparation = this.startPreparation();
+    const abort = this.requestAbort;
+    this.showLoading();
+    this.setTriggerBusy(true);
+
+    try {
+      const { session, runtime, config } = await preparation;
       const modal = this.currentModal();
-      if (!modal || abort.signal.aborted) return;
+      if (!modal || abort?.signal.aborted) return;
       const root = modal.querySelector<HTMLElement>(".runtime");
       if (!root) throw new Error("O diálogo Autofill não foi inicializado.");
       root.replaceChildren();
@@ -298,6 +330,7 @@ export class ConsultaAutofillElement extends HTMLElementBase {
         this.emitError(error instanceof Error ? error.message : "Não foi possível abrir o Consulta Autofill.");
       }
     } finally {
+      this.opening = false;
       if (this.requestAbort === abort) this.requestAbort = null;
       this.setTriggerBusy(false);
     }
@@ -309,6 +342,7 @@ export class ConsultaAutofillElement extends HTMLElementBase {
     this.metricsOpened = false;
     this.requestAbort?.abort();
     this.requestAbort = null;
+    this.preparation = null;
     this.scanner?.dispose();
     this.scanner = null;
     this.modal?.remove();
@@ -343,6 +377,8 @@ export class ConsultaAutofillElement extends HTMLElementBase {
       button.textContent = label;
     }
     button.setAttribute("aria-haspopup", "dialog");
+    button.addEventListener("pointerenter", this.warmUp);
+    button.addEventListener("focusin", this.warmUp);
     button.addEventListener("click", () => void this.open());
     this.shadow.append(style, button);
     this.trigger = button;
