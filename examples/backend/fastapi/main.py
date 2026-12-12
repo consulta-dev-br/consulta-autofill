@@ -9,6 +9,7 @@ from typing import Literal
 import httpx
 from dotenv import load_dotenv
 from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, ValidationError, field_validator
 
@@ -78,6 +79,13 @@ def error(code: str, message: str, status: int = 400) -> JSONResponse:
         status_code=status,
         headers={"Cache-Control": "no-store"},
     )
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
+    # Safety net: validation failures should always use the bridge envelope,
+    # never FastAPI's default 422 body.
+    return error("INVALID_REQUEST", "Requisição Autofill inválida.")
 
 
 def allowed_origin(request: Request) -> bool:

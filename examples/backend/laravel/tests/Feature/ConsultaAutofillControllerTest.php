@@ -107,6 +107,42 @@ class ConsultaAutofillControllerTest extends TestCase
         });
     }
 
+    public function test_it_rejects_invalid_field_values_with_the_bridge_envelope(): void
+    {
+        Http::fake();
+
+        $response = $this->withHeader('Origin', 'https://partner.example')
+            ->postJson('/api/consulta-autofill/session', [
+                'protocol_version' => 1,
+                'document_type' => 'passport',
+            ])
+            ->assertBadRequest()
+            ->assertJsonPath('success', false)
+            ->assertJsonPath('error.code', 'INVALID_REQUEST')
+            ->assertJsonPath('error.message', 'Requisição Autofill inválida.')
+            ->assertJsonPath('error.retryable', false);
+
+        $this->assertNoStore($response);
+        Http::assertNothingSent();
+    }
+
+    public function test_it_rejects_an_unknown_metric_event_with_the_bridge_envelope(): void
+    {
+        Http::fake();
+
+        $response = $this->withHeader('Origin', 'https://partner.example')
+            ->postJson('/api/consulta-autofill/metrics', [
+                'protocol_version' => 1,
+                'session_token' => str_repeat('a', 32),
+                'event' => 'whatever',
+            ])
+            ->assertBadRequest()
+            ->assertJsonPath('error.code', 'INVALID_REQUEST');
+
+        $this->assertNoStore($response);
+        Http::assertNothingSent();
+    }
+
     private function assertNoStore(TestResponse $response): void
     {
         self::assertStringContainsString('no-store', (string) $response->headers->get('Cache-Control'));
