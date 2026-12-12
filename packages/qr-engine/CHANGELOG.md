@@ -1,5 +1,7 @@
 # @consulta-dev/qr-engine
 
+## 0.1.21
+
 ## 0.1.20
 
 ## 0.1.19
