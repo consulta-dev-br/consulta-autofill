@@ -1,5 +1,11 @@
 # @consulta-dev/autofill
 
+## 0.1.16
+
+### Patch Changes
+
+- Full-page file/PDF scans now also try overlapping quadrant tiles, higher render/pixel caps, and expose the CRLV `chassi` field in review when the payload carries it.
+
 ## 0.1.15
 
 ### Patch Changes
