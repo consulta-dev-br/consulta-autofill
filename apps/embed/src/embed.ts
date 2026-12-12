@@ -80,6 +80,18 @@ function queryFromLocation(): EmbedQuery | null {
     : null;
 }
 
+/**
+ * Best-effort wipe that never throws: buffers transferred to a Worker or to
+ * PDF.js may already be detached, and fill() on them raises TypeError.
+ */
+function wipeBytes(bytes: Uint8Array | null | undefined): void {
+  try {
+    if (bytes && bytes.byteLength) bytes.fill(0);
+  } catch {
+    // Detached/out-of-bounds buffer: nothing left to wipe.
+  }
+}
+
 function base64(bytes: Uint8Array): string {
   let binary = "";
   for (let start = 0; start < bytes.length; start += 0x8000) {
@@ -200,7 +212,7 @@ function decodeResult(value: unknown): DecodedResult | null {
       const copy = new Uint8Array(bytes.byteLength);
       copy.set(bytes);
       photoUrl = URL.createObjectURL(new Blob([copy.buffer], { type: value.photo.mime_type }));
-      bytes.fill(0);
+      wipeBytes(bytes);
     }
   }
   return { document: { type: value.document.type, label: value.document.label }, fields, photoUrl };
@@ -590,7 +602,7 @@ class EmbedController {
       }
       return null;
     } finally {
-      await task.destroy(); bytes.fill(0);
+      await task.destroy(); wipeBytes(bytes);
     }
   }
 
@@ -694,7 +706,7 @@ class EmbedController {
     this.looping = false; if (this.timer !== null) { window.clearTimeout(this.timer); this.timer = null; } this.stream?.getTracks().forEach((track) => track.stop()); this.stream = null; if (this.video) this.video.srcObject = null; this.video = null;
   }
 
-  private clearPayload(): void { this.payload?.fill(0); this.payload = null; }
+  private clearPayload(): void { wipeBytes(this.payload); this.payload = null; }
   private clearResult(): void { if (this.result?.photoUrl) URL.revokeObjectURL(this.result.photoUrl); this.result = null; }
 
   private shutdown(): void {

@@ -443,9 +443,20 @@ export class ConsultaQrOnlyEngine implements QrEngine {
       return result.bytes.slice();
     } finally {
       // The input pixels can contain a document. Wipe their temporary module
-      // allocation before returning it to the Emscripten allocator.
-      module.HEAPU8.fill(0, pointer, pointer + byteLength);
-      module._free(pointer);
+      // allocation before returning it to the Emscripten allocator. The wipe
+      // is best-effort: if the memory grew during decode, the cached HEAPU8
+      // view may be detached or out of bounds — never fail the scan for it.
+      try {
+        const heap = module.HEAPU8;
+        heap.fill(0, pointer, Math.min(pointer + byteLength, heap.byteLength));
+      } catch {
+        // Detached/out-of-bounds heap view: nothing left to wipe.
+      }
+      try {
+        module._free(pointer);
+      } catch {
+        // Allocation already released by the module; freeing again is a no-op.
+      }
     }
   }
 
