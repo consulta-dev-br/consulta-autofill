@@ -17,7 +17,7 @@ const PROJECT_ID_PATTERN = /^pub_[A-Za-z0-9_-]{8,128}$/;
 const NONCE_PATTERN = /^[A-Za-z0-9_-]{16,256}$/;
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 const MAX_PDF_PAGES = 3;
-const MAX_RENDER_EDGE = 2_048;
+const MAX_RENDER_EDGE = 3_072;
 // The entry bundle is emitted below assets/, while the baseline WASM is at
 // the root of the immutable embed release. Resolve against the module URL so
 // this works both below /embed/v<version>/ on the CDN and in Vite dev mode.
@@ -220,6 +220,9 @@ function fieldLabel(key: string): string {
     renavam: "RENAVAM",
     vehicle_brand: "Marca/modelo",
     vehicle_year: "Ano do veículo",
+    chassi: "Chassi",
+    numero_chassi: "Chassi",
+    vin: "Chassi",
   };
   return labels[key] || key.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
 }

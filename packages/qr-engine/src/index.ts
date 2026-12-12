@@ -71,7 +71,7 @@ export interface FallbackQrEngineOptions {
   fallback: QrEngine;
 }
 
-const MAX_QR_PIXELS = 4_194_304;
+const MAX_QR_PIXELS = 8_388_608;
 
 function isRgbaPixmap(value: unknown): value is RgbaPixmap {
   if (!value || typeof value !== "object") return false;
@@ -141,6 +141,38 @@ export function rescaleRgbaPixmap(pixmap: RgbaPixmap, scale: number): RgbaPixmap
     }
   }
   return { data, width, height };
+}
+
+/**
+ * Copies an axis-aligned region of a pixmap. Exhaustive file scans use
+ * overlapping quadrant tiles so a QR printed anywhere on a full document
+ * page is also tried at a scale where its modules are large enough to
+ * detect, without assuming any fixed layout position.
+ */
+export function cropRgbaPixmap(pixmap: RgbaPixmap, x: number, y: number, width: number, height: number): RgbaPixmap {
+  const startX = Math.max(0, Math.min(pixmap.width - 1, Math.floor(x)));
+  const startY = Math.max(0, Math.min(pixmap.height - 1, Math.floor(y)));
+  const croppedWidth = Math.max(1, Math.min(width, pixmap.width - startX));
+  const croppedHeight = Math.max(1, Math.min(height, pixmap.height - startY));
+  const data = new Uint8ClampedArray(croppedWidth * croppedHeight * 4);
+  for (let row = 0; row < croppedHeight; row += 1) {
+    const sourceOffset = ((startY + row) * pixmap.width + startX) * 4;
+    data.set(pixmap.data.subarray(sourceOffset, sourceOffset + croppedWidth * 4), row * croppedWidth * 4);
+  }
+  return { data, width: croppedWidth, height: croppedHeight };
+}
+
+function exhaustiveTiles(pixmap: RgbaPixmap): RgbaPixmap[] {
+  if (pixmap.width < 256 || pixmap.height < 256) return [];
+  const tileWidth = Math.ceil(pixmap.width / 2) + Math.round(pixmap.width * 0.125);
+  const tileHeight = Math.ceil(pixmap.height / 2) + Math.round(pixmap.height * 0.125);
+  const origins: Array<[number, number]> = [
+    [0, 0],
+    [pixmap.width - tileWidth, 0],
+    [0, pixmap.height - tileHeight],
+    [pixmap.width - tileWidth, pixmap.height - tileHeight],
+  ];
+  return origins.map(([x, y]) => cropRgbaPixmap(pixmap, x, y, tileWidth, tileHeight));
 }
 
 function isModuleFactory(value: unknown): value is ConsultaQrOnlyModuleFactory {
@@ -266,11 +298,20 @@ export class ZXingWasmQrEngine implements QrEngine {
     if (image.width * image.height <= 1_048_576) variants.push(rescaleRgbaPixmap(pixmap, 2));
     for (const variant of variants) {
       if (variant === pixmap) continue;
-      const variantImage = new ImageData(new Uint8ClampedArray(variant.data), variant.width, variant.height);
+      const variantImage = { data: new Uint8ClampedArray(variant.data), width: variant.width, height: variant.height } as ImageData;
       for (const binarizer of ["LocalAverage", "GlobalHistogram"] as const) {
         const result = await attempt(variantImage, binarizer);
         if (result) return result;
       }
+    }
+
+    // Full-page documents: the QR may sit anywhere at a small relative size.
+    // Overlapping quadrant tiles re-present each region at a larger relative
+    // scale without assuming a layout position.
+    for (const tile of exhaustiveTiles(pixmap)) {
+      const tileImage = { data: new Uint8ClampedArray(tile.data), width: tile.width, height: tile.height } as ImageData;
+      const result = await attempt(tileImage, "LocalAverage");
+      if (result) return result;
     }
     return null;
   }

@@ -8,7 +8,7 @@ vi.mock("zxing-wasm/reader", () => ({
   readBarcodes: mocks.readBarcodes,
 }));
 
-import { rescaleRgbaPixmap, ZXingWasmQrEngine } from "./index.js";
+import { cropRgbaPixmap, rescaleRgbaPixmap, ZXingWasmQrEngine } from "./index.js";
 
 const { readBarcodes } = mocks;
 
@@ -47,6 +47,44 @@ describe("ZXing exhaustive scan", () => {
     } finally {
       engine.dispose();
     }
+  });
+
+  it("tenta tiles sobrepostos da página inteira quando nada localiza o QR", async () => {
+    // Ordem exaustiva: 3 binarizadores no original, 2 no downscale, 2 no upscale;
+    // a 8ª chamada é o primeiro tile (LocalAverage).
+    for (let i = 0; i < 7; i += 1) readBarcodes.mockResolvedValueOnce([]);
+    readBarcodes.mockResolvedValueOnce([{ bytes: Uint8Array.from([5, 4, 3]) }]);
+    const engine = new ZXingWasmQrEngine({ wasmBinary: new ArrayBuffer(8) });
+    try {
+      const result = await engine.scan(fakeImageData(600, 400), { exhaustive: true });
+      expect(result).not.toBeNull();
+      expect(Array.from(result!)).toEqual([5, 4, 3]);
+      const tileInput = readBarcodes.mock.calls[7][0] as { width: number; height: number };
+      expect(tileInput.width).toBe(375);
+      expect(tileInput.height).toBe(250);
+    } finally {
+      engine.dispose();
+    }
+  });
+});
+
+describe("cropRgbaPixmap", () => {
+  it("copia a região pedida sem tocar no pixmap de origem", () => {
+    const pixmap = {
+      data: new Uint8ClampedArray([
+        1, 0, 0, 255, 2, 0, 0, 255, 3, 0, 0, 255,
+        4, 0, 0, 255, 5, 0, 0, 255, 6, 0, 0, 255,
+      ]),
+      width: 3,
+      height: 2,
+    };
+    const cropped = cropRgbaPixmap(pixmap, 1, 0, 2, 2);
+    expect(cropped).toMatchObject({ width: 2, height: 2 });
+    expect(Array.from(cropped.data)).toEqual([
+      2, 0, 0, 255, 3, 0, 0, 255,
+      5, 0, 0, 255, 6, 0, 0, 255,
+    ]);
+    expect(pixmap.data[4]).toBe(2);
   });
 });
 

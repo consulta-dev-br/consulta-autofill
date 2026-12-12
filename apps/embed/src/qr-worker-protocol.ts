@@ -1,5 +1,5 @@
 export const QR_WORKER_PROTOCOL_VERSION = 1;
-export const MAX_QR_PIXELS = 4_194_304;
+export const MAX_QR_PIXELS = 8_388_608;
 
 export type QrWorkerConfiguration = {
   baselineWasmUrl: string;

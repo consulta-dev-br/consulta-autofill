@@ -115,7 +115,9 @@ Campos com `data-consulta-field` são preenchidos somente se estiverem vazios. A
 
 ### Tipos de documento
 
-Use `document-type="auto"` quando o projeto estiver habilitado para mais de um tipo: ele aceita CNH-e, CRLV-e, CIN e a categoria `other` para os demais templates oficiais reconhecidos pelo motor da Consulta. Também é possível solicitar um fluxo específico com `cnh-e`, `crlv-e`, `cin` ou `other`. A autorização continua no projeto e no servidor; o atributo do navegador nunca amplia os documentos habilitados.
+Use `document-type="auto"` quando o projeto estiver habilitado para mais de um tipo: ele aceita CNH-e, CRLV-e, CIN e a categoria `other` para os demais templates oficiais reconhecidos pelo motor da Consulta. Também é possível solicitar um fluxo específico com `cnh-e`, `crlv-e`, `cin` ou `other`. A autorização continua no projeto e no servidor; o atributo do navegador nunca amplia os documentos habilitados. O tipo solicitado é preferência de fluxo: o decode devolve o documento efetivamente lido (com seu tipo no resultado) sempre que ele estiver habilitado no projeto.
+
+Nos envios de imagem/PDF, o leitor procura o QR na página inteira — qualquer posição, escala ou rotação — com tentativas adicionais de binarização, escala e recortes sobrepostos quando a primeira leitura falha. No CRLV-e, o campo `chassi` (também aceito como `numero_chassi`/`vin`) é exposto na revisão e no preenchimento quando o template do payload o traz (por exemplo, CRLV Digital); layouts cujo payload não inclui chassi simplesmente não preenchem esse campo.
 
 ## 3. Eventos e frameworks controlados
 

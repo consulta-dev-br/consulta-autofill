@@ -12,7 +12,7 @@ import { MAX_QR_PIXELS } from "./qr-worker-protocol.js";
 
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 const MAX_PDF_PAGES = 3;
-const MAX_RENDER_EDGE = 2_048;
+const MAX_RENDER_EDGE = 3_072;
 // The direct runtime is emitted below assets/ and the immutable reader WASM
 // stays at the root of the same release directory.
 const readerWasmUrl = new URL(/* @vite-ignore */ "../zxing_reader.wasm", import.meta.url).toString();
@@ -163,6 +163,9 @@ const REVIEW_FIELD_PRESENTATION: Record<string, ReviewFieldPresentation> = {
   owner: { label: "Proprietário", order: 160, wide: true },
   proprietario: { label: "Proprietário", order: 160, wide: true },
   nome_proprietario: { label: "Proprietário", order: 160, wide: true },
+  chassi: { label: "Chassi", order: 170, wide: true },
+  numero_chassi: { label: "Chassi", order: 170, wide: true },
+  vin: { label: "Chassi", order: 170, wide: true },
 };
 
 function compactReviewFieldKey(key: string): string {
