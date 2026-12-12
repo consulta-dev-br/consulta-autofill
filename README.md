@@ -4,6 +4,8 @@
 
 Consulta Autofill é o componente público do ecossistema `consulta.dev.br`. Ele oferece uma experiência de câmera, arquivo, PDF, revisão e preenchimento de formulários para CNH-e, CRLV-e, CIN e outros documentos oficiais compatíveis com QR Code, sem expor a chave da API do parceiro no navegador.
 
+**Demonstração ao vivo:** [autofill.consulta.dev.br](https://autofill.consulta.dev.br/) · **Documentação da API:** [consulta.dev.br/docs](https://consulta.dev.br/docs)
+
 > Este repositório não contém o decodificador VIO, documentos, payloads reais, chaves ou dados pessoais. A infraestrutura privada de decodificação continua no serviço Consulta.
 
 ## Como a integração funciona

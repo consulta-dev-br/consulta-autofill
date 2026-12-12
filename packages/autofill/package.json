@@ -2,6 +2,7 @@
   "name": "@consulta-dev/autofill",
   "version": "0.1.15",
   "description": "Consulta Autofill web component for document-assisted form completion.",
+  "keywords": ["web-component", "qr-code", "vio", "cnh", "crlv", "cin", "document-scanning", "form-autofill"],
   "license": "Apache-2.0",
   "type": "module",
   "sideEffects": true,
