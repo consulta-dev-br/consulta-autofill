@@ -140,6 +140,10 @@ const REVIEW_FIELD_PRESENTATION: Record<string, ReviewFieldPresentation> = {
   naturalidade: { label: "Naturalidade", order: 47 },
   mother_name: { label: "Nome da mãe", order: 40, wide: true },
   nome_mae: { label: "Nome da mãe", order: 40, wide: true },
+  filiacao_mae: { label: "Filiação (mãe)", order: 41, wide: true },
+  filiacao_pai: { label: "Filiação (pai)", order: 42, wide: true },
+  identidade: { label: "Documento de identidade", order: 35 },
+  uf: { label: "UF", order: 86 },
   cnh_number: { label: "Número da CNH", order: 50 },
   n_registro: { label: "Número da CNH", order: 50 },
   registro: { label: "Número da CNH", order: 50 },
@@ -170,6 +174,22 @@ const REVIEW_FIELD_PRESENTATION: Record<string, ReviewFieldPresentation> = {
   titulo_adicional: { label: "Título adicional", order: 96, wide: true },
   validade_cip: { label: "Validade CIP", order: 97 },
   via_documento: { label: "Via do documento", order: 98 },
+  codigo_seguranca_cla: { label: "Cód. de segurança CLA", order: 103 },
+  cpf_cnpj: { label: "CPF/CNPJ", order: 104, wide: true },
+  exercicio: { label: "Exercício", order: 105 },
+  especie: { label: "Espécie", order: 106, wide: true },
+  combustivel: { label: "Combustível", order: 107 },
+  observacoes: { label: "Observações", order: 108, wide: true },
+  potencia: { label: "Potência", order: 109 },
+  cilindradas: { label: "Cilindradas", order: 109 },
+  rntrc: { label: "RNTRC", order: 109 },
+  capacidade: { label: "Capacidade", order: 109 },
+  capacidade_maxima_carga: { label: "Capacidade máx. de carga", order: 109 },
+  motor: { label: "Motor", order: 109 },
+  numero: { label: "Número", order: 109 },
+  data: { label: "Data", order: 109 },
+  tipo: { label: "Tipo", order: 109 },
+  via: { label: "Via", order: 109 },
   habilitacao: { label: "Habilitação", order: 99, wide: true },
   area_atuacao: { label: "Área de atuação", order: 100, wide: true },
   identificacao: { label: "Identificação", order: 101, wide: true },
@@ -205,7 +225,12 @@ const COMPACT_REVIEW_FIELD_PRESENTATION: Record<string, ReviewFieldPresentation>
 
 function reviewFieldPresentation(key: string, documentType?: string): ReviewFieldPresentation {
   const base = REVIEW_FIELD_PRESENTATION[key] || COMPACT_REVIEW_FIELD_PRESENTATION[compactReviewFieldKey(key)] || {
-    label: key.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase()),
+    // Engine field names may arrive camelCase (e.g. filiacaoMae): split the
+    // humps before humanizing so labels never render as one glued word.
+    label: key
+      .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+      .replaceAll("_", " ")
+      .replace(/\b\w/g, (letter) => letter.toUpperCase()),
     order: Number.MAX_SAFE_INTEGER,
   };
   // "Número da CNH" is only correct on an actual CNH; on other templates the
