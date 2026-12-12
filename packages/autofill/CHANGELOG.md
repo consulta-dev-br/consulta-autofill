@@ -1,5 +1,11 @@
 # @consulta-dev/autofill
 
+## 0.1.19
+
+### Patch Changes
+
+- Review presentation is now document-aware: generic templates keep payload order, CNH-specific labels no longer leak into other documents, and common professional-document fields get proper Portuguese labels.
+
 ## 0.1.18
 
 ### Patch Changes

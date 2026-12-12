@@ -1,6 +1,6 @@
 {
   "name": "@consulta-dev/qr-engine",
-  "version": "0.1.18",
+  "version": "0.1.19",
   "description": "Browser QR extraction interface for Consulta Autofill.",
   "keywords": ["qr-code", "zxing", "wasm", "barcode", "document-scanning", "browser"],
   "license": "Apache-2.0",
