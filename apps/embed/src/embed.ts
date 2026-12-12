@@ -573,7 +573,7 @@ class EmbedController {
         this.setStatus(`Lendo a página ${number} de ${pages}…`);
         const page = await pdf.getPage(number);
         try {
-          const natural = page.getViewport({ scale: 1 }); const scale = Math.max(.2, Math.min(2, MAX_RENDER_EDGE / Math.max(natural.width, natural.height)));
+          const natural = page.getViewport({ scale: 1 }); const scale = Math.max(.2, Math.min(4, MAX_RENDER_EDGE / Math.max(natural.width, natural.height)));
           const viewport = page.getViewport({ scale }); const canvas = document.createElement("canvas"); canvas.width = Math.max(1, Math.floor(viewport.width)); canvas.height = Math.max(1, Math.floor(viewport.height));
           const context = canvas.getContext("2d", { willReadFrequently: true }); if (!context) throw new Error("Não foi possível renderizar o PDF.");
           await page.render({ canvas, viewport, annotationMode: AnnotationMode.DISABLE }).promise;

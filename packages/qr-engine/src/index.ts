@@ -162,17 +162,56 @@ export function cropRgbaPixmap(pixmap: RgbaPixmap, x: number, y: number, width: 
   return { data, width: croppedWidth, height: croppedHeight };
 }
 
+/**
+ * Unsharp grayscale copy (2*center - neighbour average). Blurred print/photo
+ * modules that the detector misses often become readable after sharpening;
+ * this variant proved decisive on degraded full-page scans in testing.
+ */
+export function sharpenRgbaPixmap(pixmap: RgbaPixmap): RgbaPixmap {
+  const { width, height, data } = pixmap;
+  const gray = new Float32Array(width * height);
+  for (let i = 0; i < width * height; i += 1) {
+    const offset = i * 4;
+    gray[i] = 0.299 * data[offset] + 0.587 * data[offset + 1] + 0.114 * data[offset + 2];
+  }
+  const sharpened = new Uint8ClampedArray(data.length);
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const index = y * width + x;
+      const neighbourAverage = (
+        gray[y * width + Math.max(0, x - 1)] +
+        gray[y * width + Math.min(width - 1, x + 1)] +
+        gray[Math.max(0, y - 1) * width + x] +
+        gray[Math.min(height - 1, y + 1) * width + x]
+      ) / 4;
+      const value = Math.max(0, Math.min(255, gray[index] * 2 - neighbourAverage));
+      const offset = index * 4;
+      sharpened[offset] = value;
+      sharpened[offset + 1] = value;
+      sharpened[offset + 2] = value;
+      sharpened[offset + 3] = 255;
+    }
+  }
+  return { data: sharpened, width, height };
+}
+
 function exhaustiveTiles(pixmap: RgbaPixmap): RgbaPixmap[] {
   if (pixmap.width < 256 || pixmap.height < 256) return [];
-  const tileWidth = Math.ceil(pixmap.width / 2) + Math.round(pixmap.width * 0.125);
-  const tileHeight = Math.ceil(pixmap.height / 2) + Math.round(pixmap.height * 0.125);
-  const origins: Array<[number, number]> = [
-    [0, 0],
-    [pixmap.width - tileWidth, 0],
-    [0, pixmap.height - tileHeight],
-    [pixmap.width - tileWidth, pixmap.height - tileHeight],
-  ];
-  return origins.map(([x, y]) => cropRgbaPixmap(pixmap, x, y, tileWidth, tileHeight));
+  // 3x3 grid of half-size tiles stepped by a quarter of the page: any QR up
+  // to ~25% of the page fits whole inside at least one tile, wherever it sits.
+  const tileWidth = Math.ceil(pixmap.width / 2);
+  const tileHeight = Math.ceil(pixmap.height / 2);
+  const axisOrigins = (dimension: number, tile: number): number[] => {
+    const step = Math.max(1, tile / 2);
+    return [...new Set([0, Math.round(step), dimension - tile])];
+  };
+  const tiles: RgbaPixmap[] = [];
+  for (const y of axisOrigins(pixmap.height, tileHeight)) {
+    for (const x of axisOrigins(pixmap.width, tileWidth)) {
+      tiles.push(cropRgbaPixmap(pixmap, x, y, tileWidth, tileHeight));
+    }
+  }
+  return tiles;
 }
 
 function isModuleFactory(value: unknown): value is ConsultaQrOnlyModuleFactory {
@@ -293,12 +332,22 @@ export class ZXingWasmQrEngine implements QrEngine {
 
     const image = input as ImageData;
     const pixmap: RgbaPixmap = { data: image.data, width: image.width, height: image.height };
+    const asImage = (candidate: RgbaPixmap): ImageData =>
+      ({ data: new Uint8ClampedArray(candidate.data), width: candidate.width, height: candidate.height }) as ImageData;
+
+    // Sharpened full page: blurred print/photo modules often become
+    // detectable only after unsharp masking (proven on degraded CRLV scans).
+    const sharpened = sharpenRgbaPixmap(pixmap);
+    const sharpenedResult = await attempt(asImage(sharpened), "LocalAverage");
+    if (sharpenedResult) return sharpenedResult;
+
     const variants: RgbaPixmap[] = [];
     if (image.width >= 16 && image.height >= 16) variants.push(rescaleRgbaPixmap(pixmap, 0.5));
-    if (image.width * image.height <= 1_048_576) variants.push(rescaleRgbaPixmap(pixmap, 2));
+    if (image.width * image.height <= 1_800_000) variants.push(rescaleRgbaPixmap(pixmap, 3));
+    else if (image.width * image.height <= 4_194_304) variants.push(rescaleRgbaPixmap(pixmap, 2));
     for (const variant of variants) {
       if (variant === pixmap) continue;
-      const variantImage = { data: new Uint8ClampedArray(variant.data), width: variant.width, height: variant.height } as ImageData;
+      const variantImage = asImage(variant);
       for (const binarizer of ["LocalAverage", "GlobalHistogram"] as const) {
         const result = await attempt(variantImage, binarizer);
         if (result) return result;
@@ -306,11 +355,16 @@ export class ZXingWasmQrEngine implements QrEngine {
     }
 
     // Full-page documents: the QR may sit anywhere at a small relative size.
-    // Overlapping quadrant tiles re-present each region at a larger relative
-    // scale without assuming a layout position.
-    for (const tile of exhaustiveTiles(pixmap)) {
-      const tileImage = { data: new Uint8ClampedArray(tile.data), width: tile.width, height: tile.height } as ImageData;
-      const result = await attempt(tileImage, "LocalAverage");
+    // A 3x3 grid of overlapping half-size tiles (plain, then sharpened)
+    // re-presents each region at a larger relative scale without assuming
+    // any layout position.
+    const tiles = exhaustiveTiles(pixmap);
+    for (const tile of tiles) {
+      const result = await attempt(asImage(tile), "LocalAverage");
+      if (result) return result;
+    }
+    for (const tile of tiles) {
+      const result = await attempt(asImage(sharpenRgbaPixmap(tile)), "LocalAverage");
       if (result) return result;
     }
     return null;

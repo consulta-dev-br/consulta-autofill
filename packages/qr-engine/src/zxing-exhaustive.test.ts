@@ -8,7 +8,7 @@ vi.mock("zxing-wasm/reader", () => ({
   readBarcodes: mocks.readBarcodes,
 }));
 
-import { cropRgbaPixmap, rescaleRgbaPixmap, ZXingWasmQrEngine } from "./index.js";
+import { cropRgbaPixmap, rescaleRgbaPixmap, sharpenRgbaPixmap, ZXingWasmQrEngine } from "./index.js";
 
 const { readBarcodes } = mocks;
 
@@ -50,18 +50,18 @@ describe("ZXing exhaustive scan", () => {
   });
 
   it("tenta tiles sobrepostos da página inteira quando nada localiza o QR", async () => {
-    // Ordem exaustiva: 3 binarizadores no original, 2 no downscale, 2 no upscale;
-    // a 8ª chamada é o primeiro tile (LocalAverage).
-    for (let i = 0; i < 7; i += 1) readBarcodes.mockResolvedValueOnce([]);
+    // Ordem exaustiva: 3 binarizadores no original, sharpen, 2 no downscale,
+    // 2 no upscale 3x; a 9ª chamada é o primeiro tile (LocalAverage).
+    for (let i = 0; i < 8; i += 1) readBarcodes.mockResolvedValueOnce([]);
     readBarcodes.mockResolvedValueOnce([{ bytes: Uint8Array.from([5, 4, 3]) }]);
     const engine = new ZXingWasmQrEngine({ wasmBinary: new ArrayBuffer(8) });
     try {
       const result = await engine.scan(fakeImageData(600, 400), { exhaustive: true });
       expect(result).not.toBeNull();
       expect(Array.from(result!)).toEqual([5, 4, 3]);
-      const tileInput = readBarcodes.mock.calls[7][0] as { width: number; height: number };
-      expect(tileInput.width).toBe(375);
-      expect(tileInput.height).toBe(250);
+      const tileInput = readBarcodes.mock.calls[8][0] as { width: number; height: number };
+      expect(tileInput.width).toBe(300);
+      expect(tileInput.height).toBe(200);
     } finally {
       engine.dispose();
     }
@@ -85,6 +85,18 @@ describe("cropRgbaPixmap", () => {
       5, 0, 0, 255, 6, 0, 0, 255,
     ]);
     expect(pixmap.data[4]).toBe(2);
+  });
+});
+
+describe("sharpenRgbaPixmap", () => {
+  it("realça a borda e devolve cinza opaco", () => {
+    const step = [100, 100, 200, 200].flatMap((v) => [v, v, v, 255]);
+    const pixmap = { data: new Uint8ClampedArray(step), width: 4, height: 1 };
+    const sharpened = sharpenRgbaPixmap(pixmap);
+    expect(sharpened).toMatchObject({ width: 4, height: 1 });
+    // Pixel antes da transição escurece (realce); alpha vira 255 em todos.
+    expect(sharpened.data[4]).toBe(75);
+    expect([...sharpened.data].filter((_, i) => i % 4 === 3).every((a) => a === 255)).toBe(true);
   });
 });
 
