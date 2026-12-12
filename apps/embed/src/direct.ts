@@ -562,7 +562,7 @@ export class DirectScanner {
         const page = await pdf.getPage(number);
         try {
           const natural = page.getViewport({ scale: 1 });
-          const scale = Math.max(.2, Math.min(2, MAX_RENDER_EDGE / Math.max(natural.width, natural.height)));
+          const scale = Math.max(.2, Math.min(4, MAX_RENDER_EDGE / Math.max(natural.width, natural.height)));
           const viewport = page.getViewport({ scale });
           const canvas = document.createElement("canvas");
           canvas.width = Math.max(1, Math.floor(viewport.width));
