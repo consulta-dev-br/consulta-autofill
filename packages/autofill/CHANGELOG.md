@@ -1,5 +1,11 @@
 # @consulta-dev/autofill
 
+## 0.1.18
+
+### Patch Changes
+
+- Warm the session, bootstrap and direct runtime on trigger hover/focus, so first open no longer waits on the full preparation chain.
+
 ## 0.1.17
 
 ### Patch Changes
