@@ -235,6 +235,13 @@ function fieldLabel(key: string): string {
     chassi: "Chassi",
     numero_chassi: "Chassi",
     vin: "Chassi",
+    documentoidentidade: "Documento de identidade",
+    numeroformulariorenach: "Número do formulário RENACH",
+    numerovalidacaocnh: "Número de validação CNH",
+    primeirahabilitacao: "Primeira habilitação",
+    permissao: "Permissão",
+    codigosegurancacla: "Cód. de segurança CLA",
+    cpfcnpj: "CPF/CNPJ",
   };
   return labels[key] || key.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
