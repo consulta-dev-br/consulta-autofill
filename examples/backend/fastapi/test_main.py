@@ -136,6 +136,23 @@ class PartnerBridgeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.status_code, 401)
         self.assertEqual(response.json()["error"]["code"], "UNAUTHENTICATED")
 
+    async def test_rejects_invalid_document_type_with_bridge_envelope(self) -> None:
+        async def upstream(_path: str, _payload: dict[str, object]) -> main.JSONResponse:
+            raise AssertionError("o upstream não deve ser chamado")
+
+        async def allow_access(_request: main.Request) -> bool:
+            return True
+
+        with patch.object(main, "forward", new=upstream), patch.object(main, "require_partner_access", new=allow_access):
+            response = await self.request(
+                "/api/consulta-autofill/session",
+                {"protocol_version": 1, "document_type": "passport"},
+            )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json()["error"]["code"], "INVALID_REQUEST")
+        self.assertEqual(response.headers["cache-control"], "no-store")
+
     async def test_forward_sets_pinned_headers(self) -> None:
         CapturingAsyncClient.captured = {}
         with patch.object(main.httpx, "AsyncClient", CapturingAsyncClient):

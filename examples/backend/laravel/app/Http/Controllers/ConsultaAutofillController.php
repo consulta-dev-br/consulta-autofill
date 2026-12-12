@@ -7,6 +7,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Validator;
 
 class ConsultaAutofillController extends Controller
 {
@@ -19,10 +20,14 @@ class ConsultaAutofillController extends Controller
         if ($response = $this->assertOnly($request, ['protocol_version', 'document_type'])) {
             return $response;
         }
-        $input = $request->validate([
+        $validated = $this->validated($request, [
             'protocol_version' => ['required', 'integer', 'in:1'],
             'document_type' => ['required', 'string', 'in:auto,cnh-e,crlv-e,cin,other'],
         ]);
+        if ($validated instanceof JsonResponse) {
+            return $validated;
+        }
+        $input = $validated;
 
         return $this->forward('/api/v1/autofill/sessions', [
             ...$input,
@@ -39,12 +44,16 @@ class ConsultaAutofillController extends Controller
         if ($response = $this->assertOnly($request, ['protocol_version', 'session_token', 'payload_base64', 'include_photo'])) {
             return $response;
         }
-        $input = $request->validate([
+        $validated = $this->validated($request, [
             'protocol_version' => ['required', 'integer', 'in:1'],
             'session_token' => ['required', 'string', 'min:32', 'max:4096'],
             'payload_base64' => ['required', 'string', 'min:4', 'max:1000000', 'regex:/^[A-Za-z0-9+\/]+={0,2}$/'],
             'include_photo' => ['required', 'boolean'],
         ]);
+        if ($validated instanceof JsonResponse) {
+            return $validated;
+        }
+        $input = $validated;
 
         return $this->forward('/api/v1/autofill/decode', $input);
     }
@@ -58,13 +67,30 @@ class ConsultaAutofillController extends Controller
         if ($response = $this->assertOnly($request, ['protocol_version', 'session_token', 'event'])) {
             return $response;
         }
-        $input = $request->validate([
+        $validated = $this->validated($request, [
             'protocol_version' => ['required', 'integer', 'in:1'],
             'session_token' => ['required', 'string', 'min:32', 'max:4096'],
             'event' => ['required', 'string', 'in:opened,camera_requested,camera_granted,camera_denied,qr_found,decoded,confirmed,filled,closed,error'],
         ]);
+        if ($validated instanceof JsonResponse) {
+            return $validated;
+        }
+        $input = $validated;
 
         return $this->forward('/api/v1/autofill/metrics', $input);
+    }
+
+    /**
+     * Validates with the same envelope as every other bridge error instead
+     * of Laravel's default 422 {message, errors} validation response.
+     */
+    private function validated(Request $request, array $rules): array|JsonResponse
+    {
+        $validator = Validator::make($request->all(), $rules);
+        if ($validator->fails()) {
+            return $this->error('INVALID_REQUEST', 'Requisição Autofill inválida.');
+        }
+        return $validator->validated();
     }
 
     private function assertOrigin(Request $request): ?JsonResponse
