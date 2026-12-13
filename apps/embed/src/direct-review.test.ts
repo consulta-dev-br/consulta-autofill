@@ -4,7 +4,7 @@ import {
   reviewFieldPresentation,
   splitReviewFields,
   type OrderedReviewField,
-} from "./direct.js";
+} from "./review-fields.js";
 
 function fieldsOf(keys: string[], documentType: string): OrderedReviewField[] {
   return keys.map((key) => ({ key, value: "x", presentation: reviewFieldPresentation(key, documentType) }));
