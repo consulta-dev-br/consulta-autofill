@@ -130,6 +130,51 @@ function responseMessage(value: unknown, fallback: string): string {
   return value.error.message;
 }
 
+/**
+ * Runs `attempt` with a per-attempt timeout (combined with the parent abort
+ * signal) and retries transient failures once. Retries only trigger on
+ * thrown errors — network failures, timeouts, module-load errors — never on
+ * a received HTTP response, which the caller validates itself. A parent
+ * abort (dialog closed) is never retried.
+ */
+export async function withTransientRetry<T>(
+  attempt: (signal: AbortSignal) => Promise<T>,
+  options: { signal?: AbortSignal; attempts?: number; delayMs?: number; timeoutMs?: number } = {},
+): Promise<T> {
+  const attempts = Math.max(1, options.attempts ?? 2);
+  const delayMs = options.delayMs ?? 800;
+  const timeoutMs = options.timeoutMs ?? 20_000;
+  let lastError: unknown;
+  for (let index = 0; index < attempts; index += 1) {
+    if (options.signal?.aborted) throw options.signal.reason;
+    const controller = new AbortController();
+    const parent = options.signal;
+    const onParentAbort = () => controller.abort(parent?.reason);
+    parent?.addEventListener("abort", onParentAbort, { once: true });
+    const timer = setTimeout(() => controller.abort(new DOMException("Tempo esgotado.", "TimeoutError")), timeoutMs);
+    try {
+      return await attempt(controller.signal);
+    } catch (error) {
+      lastError = error;
+      if (parent?.aborted) throw error;
+    } finally {
+      clearTimeout(timer);
+      parent?.removeEventListener("abort", onParentAbort);
+    }
+    if (index < attempts - 1) await new Promise((resolve) => setTimeout(resolve, delayMs));
+  }
+  throw lastError;
+}
+
+/** Maps raw network/timeout failures to a message the end user can act on. */
+export function preparationErrorMessage(error: unknown): string {
+  const name = (error as { name?: string } | null)?.name;
+  if (name === "TimeoutError" || error instanceof TypeError) {
+    return "Não foi possível preparar o scanner. Verifique sua conexão e tente novamente.";
+  }
+  return error instanceof Error ? error.message : "Não foi possível abrir o Consulta Autofill.";
+}
+
 function valueSetter(element: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement): ((value: string) => void) | null {
   const prototype = element instanceof HTMLInputElement
     ? HTMLInputElement.prototype
@@ -293,9 +338,19 @@ export class ConsultaAutofillElement extends HTMLElementBase {
   }
 
   private readonly warmUp = (): void => {
-    if (this.modal || this.opening) return;
-    void this.startPreparation().catch(() => undefined);
+    void this.prepare().catch(() => undefined);
   };
+
+  /**
+   * Public warm-up for host pages: call on pointerenter/focus/pointerdown of
+   * the host's own trigger so the session + runtime chain starts before the
+   * click. On mobile (no hover) this is the difference between an instant
+   * dialog and waiting on "Preparando o scanner…" after the tap.
+   */
+  async prepare(): Promise<void> {
+    if (this.modal || this.opening) return;
+    await this.startPreparation();
+  }
 
   /** Opens one direct, origin-bound Autofill dialog in the component Shadow DOM. */
   async open(): Promise<void> {
@@ -327,7 +382,7 @@ export class ConsultaAutofillElement extends HTMLElementBase {
     } catch (error) {
       if ((error as { name?: string }).name !== "AbortError") {
         this.close();
-        this.emitError(error instanceof Error ? error.message : "Não foi possível abrir o Consulta Autofill.");
+        this.emitError(preparationErrorMessage(error));
       }
     } finally {
       this.opening = false;
@@ -430,7 +485,7 @@ export class ConsultaAutofillElement extends HTMLElementBase {
 
   private async createPartnerSession(signal: AbortSignal): Promise<AutofillSession> {
     const endpoint = this.partnerEndpoint("session");
-    const response = await fetch(endpoint, {
+    const response = await withTransientRetry((attemptSignal) => fetch(endpoint, {
       method: "POST",
       credentials: "same-origin",
       headers: { "Content-Type": "application/json" },
@@ -438,8 +493,8 @@ export class ConsultaAutofillElement extends HTMLElementBase {
         protocol_version: AUTOFILL_PROTOCOL_VERSION,
         document_type: this.documentType(),
       }),
-      signal,
-    });
+      signal: attemptSignal,
+    }), { signal });
     const body: unknown = await response.json().catch(() => null);
     if (!isSessionResponse(body)) throw new Error("O endpoint de sessão retornou uma resposta incompatível.");
     if (!response.ok || !body.success) throw new Error(responseMessage(body, "Não foi possível criar uma sessão Autofill."));
@@ -449,15 +504,15 @@ export class ConsultaAutofillElement extends HTMLElementBase {
 
   private async bootstrapDirectSession(session: AutofillSession, signal: AbortSignal): Promise<DirectScannerConfig> {
     const url = trustedRemoteUrl(session.bootstrap_url, "O bootstrap do Autofill");
-    const response = await fetch(url, {
+    const response = await withTransientRetry((attemptSignal) => fetch(url, {
       method: "POST",
       mode: "cors",
       credentials: "omit",
       referrerPolicy: "no-referrer",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ session_token: session.session_token, parent_origin: window.location.origin }),
-      signal,
-    });
+      signal: attemptSignal,
+    }), { signal });
     const body: unknown = await response.json().catch(() => null);
     const config = bootstrapConfig(body, session);
     if (!response.ok || !config) throw new Error(responseMessage(body, "Não foi possível validar esta sessão Autofill."));
@@ -469,7 +524,9 @@ export class ConsultaAutofillElement extends HTMLElementBase {
       throw new Error("Esta API Autofill ainda não disponibiliza o scanner direto. Atualize a integração do servidor.");
     }
     const url = trustedRemoteUrl(session.direct_scanner_url, "O runtime direto do Autofill");
-    const loaded: unknown = await import(/* @vite-ignore */ url.toString());
+    // First-load on slow mobile networks can race a cold CDN edge; one
+    // retry turns a transient module fetch failure into a success.
+    const loaded: unknown = await withTransientRetry(() => import(/* @vite-ignore */ url.toString()), { timeoutMs: 30_000 });
     if (!isRecord(loaded) || typeof loaded.mountDirectScanner !== "function") {
       throw new Error("O runtime direto do Autofill não possui a interface esperada.");
     }
