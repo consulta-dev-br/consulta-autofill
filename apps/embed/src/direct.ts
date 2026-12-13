@@ -15,6 +15,7 @@ import {
 } from "./review-fields.js";
 import type * as PdfJs from "pdfjs-dist/build/pdf.mjs";
 import { MAX_QR_PIXELS } from "./qr-worker-protocol.js";
+import { classifyGenericQr, type GenericQrContent } from "./generic-qr.js";
 
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 const MAX_PDF_PAGES = 3;
@@ -498,6 +499,15 @@ export class DirectScanner {
 
   private async requestDecode(includePhoto: boolean): Promise<void> {
     if (!this.payload || this.disposed) return;
+    // General-purpose QR codes (Pix, links, Wi-Fi…) are organized and shown
+    // locally for whoever scanned them. They never reach the decoding
+    // engine — only VIO documents do.
+    const generic = classifyGenericQr(this.payload);
+    if (generic) {
+      this.clearPayload();
+      this.showGenericQr(generic);
+      return;
+    }
     if (Date.parse(this.config.expiresAt) <= Date.now()) return this.error("A sessão expirou. Feche e abra o Autofill novamente.");
     this.loading("Buscando os dados", "O serviço está validando o documento. Isso pode levar alguns segundos…");
     try {
@@ -511,6 +521,72 @@ export class DirectScanner {
     } catch (cause) {
       if (!this.disposed) this.error(cause instanceof Error ? cause.message : "Não foi possível decodificar o documento.");
     }
+  }
+
+  /**
+   * Organized local display for non-VIO QR codes: identified kind, readable
+   * fields and the full payload for copying. Nothing is sent for decoding,
+   * filled into the partner form, or emitted as a document result.
+   */
+  private showGenericQr(content: GenericQrContent): void {
+    if (this.disposed) return;
+    const card = this.card(
+      "Conteúdo do QR Code",
+      "Este QR Code não é um documento do Consulta Autofill. Ele foi lido e organizado aqui, no seu dispositivo — nada foi enviado para validação.",
+    );
+    card.classList.add("review-card");
+    const badge = document.createElement("span");
+    badge.className = "badge";
+    badge.textContent = `✓ ${content.badge}`;
+    card.append(badge);
+
+    const fields = document.createElement("div");
+    fields.className = "review-fields";
+    content.fields.forEach(({ label, value, wide }) => {
+      const field = document.createElement("div");
+      field.className = wide ? "field field-wide" : "field";
+      const fieldLabel = document.createElement("label");
+      const input = document.createElement("input");
+      const id = `consulta-generic-${label.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
+      fieldLabel.htmlFor = id;
+      fieldLabel.textContent = label;
+      input.id = id;
+      input.value = value;
+      input.readOnly = true;
+      input.autocomplete = "off";
+      field.append(fieldLabel, input);
+      fields.append(field);
+    });
+    card.append(fields);
+
+    const details = document.createElement("details");
+    details.className = "review-details";
+    const summary = document.createElement("summary");
+    summary.textContent = "Payload completo";
+    const payload = document.createElement("pre");
+    payload.className = "generic-payload";
+    payload.textContent = content.rawText;
+    details.append(summary, payload);
+    card.append(details);
+
+    const actions = document.createElement("div");
+    actions.className = "actions";
+    if (content.actionHref) {
+      actions.append(this.button(content.actionLabel ?? "Abrir", "primary", () => {
+        window.open(content.actionHref, "_blank", "noopener,noreferrer");
+      }));
+    }
+    actions.append(
+      this.button("Copiar conteúdo", content.actionHref ? "secondary" : "primary", () => {
+        void navigator.clipboard?.writeText(content.rawText).then(
+          () => this.setStatus("Conteúdo copiado."),
+          () => this.setStatus("Não foi possível copiar automaticamente; selecione o payload completo."),
+        );
+      }),
+      this.button("Ler outro QR Code", "secondary", () => this.options()),
+    );
+    card.append(actions);
+    this.render(card, `${content.title} identificado. Nenhum dado foi enviado para validação.`);
   }
 
   private review(): void {
