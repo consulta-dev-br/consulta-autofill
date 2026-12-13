@@ -185,7 +185,10 @@ test("opens one direct card in a native field without an iframe or nested chrome
     const autofill = field?.shadowRoot?.querySelector<HTMLElement>("consulta-autofill");
     const scanner = (autofill as unknown as { scanner: ScannerHarness }).scanner;
     scanner.imageDataFromFile = async () => new ImageData(1, 1);
-    scanner.scanImage = async () => Uint8Array.of(1, 2, 3, 4);
+    // VIO-shaped payload (QRCode1: hex segment + "-" + Base91 + "\") so the
+    // scanner forwards it to the mock decode bridge instead of displaying
+    // it as a generic QR code.
+    scanner.scanImage = async () => new TextEncoder().encode("60c09ffc01c-abcDEF123\\assinatura");
     await scanner.scanFile(new File(["synthetic"], "documento.png", { type: "image/png" }));
   });
   await expect(page.getByRole("heading", { name: "Confira antes de preencher" })).toBeVisible();
@@ -247,4 +250,109 @@ test("opens one direct card in a native field without an iframe or nested chrome
   if (testInfo.project.name.startsWith("mobile-")) {
     await expect.poll(() => page.locator("form").evaluate((element) => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
   }
+});
+
+// Generic QR codes (here: Pix) are classified and displayed locally. The
+// decode bridge must never be called for them.
+test("displays a Pix QR code locally without calling decode", async ({ page }) => {
+  const origin = "http://127.0.0.1:4173";
+  const projectId = "pub_12345678";
+  const sessionId = "afs_12345678";
+  const moduleUrl = `/@fs/${resolve(import.meta.dirname, "..", "packages", "autofill", "src", "index.ts")}`;
+  const tlv = (id: string, value: string) => `${id}${value.length.toString().padStart(2, "0")}${value}`;
+  const merchantAccount = tlv("00", "br.gov.bcb.pix") + tlv("01", "maria@teste.com");
+  const pixPayload =
+    tlv("00", "01") + tlv("01", "11") + tlv("26", merchantAccount)
+    + tlv("53", "986") + tlv("54", "10.00") + tlv("58", "BR")
+    + tlv("59", "MARIA TESTE") + tlv("60", "SAO PAULO") + tlv("62", tlv("05", "TXID999")) + "6304A1B2";
+
+  await page.route("**/api/consulta-autofill/session", (route) => route.fulfill({
+    contentType: "application/json",
+    body: JSON.stringify({
+      success: true,
+      request_id: "req_session_pix",
+      data: {
+        session_id: sessionId,
+        session_token: "s".repeat(32),
+        project_id: projectId,
+        expires_at: new Date(Date.now() + 60_000).toISOString(),
+        embed_url: `${origin}/`,
+        bootstrap_url: `${origin}/api/v1/autofill/embed/bootstrap`,
+        direct_scanner_url: `${origin}/src/direct-entry.ts`,
+        allowed_document_types: ["cnh-e"],
+        photo_enabled: false,
+      },
+    }),
+  }));
+  await page.route("**/api/v1/autofill/embed/bootstrap", (route) => route.fulfill({
+    contentType: "application/json",
+    body: JSON.stringify({
+      success: true,
+      request_id: "req_bootstrap_pix",
+      data: {
+        protocol_version: 1,
+        project_id: projectId,
+        session_id: sessionId,
+        expires_at: new Date(Date.now() + 60_000).toISOString(),
+        allowed_document_types: ["cnh-e"],
+        photo_enabled: false,
+        branding: { mode: "consulta", name: "Consulta Autofill", accent_color: "#155EEF", show_powered_by: true },
+        presentation: { layout: "compact" },
+      },
+    }),
+  }));
+  await page.route("**/api/consulta-autofill/metrics", (route) => route.fulfill({
+    contentType: "application/json",
+    body: JSON.stringify({ success: true, data: { accepted: true }, request_id: "req_metric_pix" }),
+  }));
+  const decodeBodies: unknown[] = [];
+  await page.route("**/api/consulta-autofill/decode", async (route) => {
+    decodeBodies.push(route.request().postDataJSON());
+    await route.fulfill({
+      contentType: "application/json",
+      body: JSON.stringify({ success: false, error: { code: "UNKNOWN", message: "nunca deve ser chamado", retryable: false }, request_id: "req_decode_pix" }),
+    });
+  });
+
+  await page.goto(`${origin}/`);
+  await page.evaluate(async ({ componentUrl, evaluatedProjectId, payload }) => {
+    await import(componentUrl);
+    const field = document.createElement("consulta-autofill-field");
+    field.setAttribute("project-id", evaluatedProjectId);
+    field.setAttribute("endpoint", "/api/consulta-autofill");
+    field.setAttribute("metrics-endpoint", "/api/consulta-autofill/metrics");
+    field.setAttribute("document-type", "cnh-e");
+    field.setAttribute("label", "Abrir Scanner Pix");
+    const input = document.createElement("input");
+    input.id = "nome";
+    input.dataset.consultaField = "full_name";
+    field.append(input);
+    document.body.replaceChildren(field);
+    (window as unknown as { __pixPayload: string }).__pixPayload = payload;
+  }, { componentUrl: moduleUrl, evaluatedProjectId: projectId, payload: pixPayload });
+
+  await page.getByRole("button", { name: "Abrir Scanner Pix" }).click();
+  await expect(page.getByRole("heading", { name: "Como prefere ler o documento?" })).toBeVisible();
+  await page.evaluate(async () => {
+    type ScannerHarness = {
+      imageDataFromFile(file: Blob): Promise<ImageData>;
+      scanImage(image: ImageData): Promise<Uint8Array | null>;
+      scanFile(file: File): Promise<void>;
+    };
+    const field = document.querySelector<HTMLElement>("consulta-autofill-field");
+    const autofill = field?.shadowRoot?.querySelector<HTMLElement>("consulta-autofill");
+    const scanner = (autofill as unknown as { scanner: ScannerHarness }).scanner;
+    const payload = (window as unknown as { __pixPayload: string }).__pixPayload;
+    scanner.imageDataFromFile = async () => new ImageData(1, 1);
+    scanner.scanImage = async () => new TextEncoder().encode(payload);
+    await scanner.scanFile(new File(["synthetic"], "pix.png", { type: "image/png" }));
+  });
+
+  await expect(page.getByRole("heading", { name: "Conteúdo do QR Code" })).toBeVisible();
+  await expect(page.getByText("✓ Pix (BR Code) identificado", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("Chave Pix")).toHaveValue("maria@teste.com");
+  await expect(page.getByLabel("Valor")).toHaveValue("R$ 10,00");
+  await expect(page.getByLabel("Nome do recebedor")).toHaveValue("MARIA TESTE");
+  await expect(page.getByLabel("TxID")).toHaveValue("TXID999");
+  expect(decodeBodies).toHaveLength(0);
 });

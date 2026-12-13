@@ -83,7 +83,10 @@ function isTextHeader(bytes: Uint8Array): boolean {
  * "\"). Anything not matching stays local as a generic QR code.
  */
 export function isLikelyVioPayload(bytes: Uint8Array): boolean {
-  if (bytes.length >= 5 && bytes[0] === 0x64 && (bytes[4] === 0x05 || bytes[4] === 0x02)) return true;
+  // Any 0x64-headed binary payload is treated as VIO: current versions are
+  // 2/5, and future/other versions must reach the engine, never the
+  // generic display.
+  if (bytes.length >= 7 && bytes[0] === 0x64) return true;
   if (bytes.length >= 14 && isTextHeader(bytes)) return true;
   if (!isPrintableAscii(bytes)) return false;
   const text = new TextDecoder("utf-8").decode(bytes);
