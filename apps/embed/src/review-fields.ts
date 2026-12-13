@@ -202,8 +202,8 @@ export function reviewFieldPresentation(key: string, documentType?: string): Rev
  * identity, not person fields that happen to sort first globally.
  */
 const PRIMARY_REVIEW_KEYS: Record<string, readonly string[]> = {
-  "cnh-e": ["nome", "cpf", "datanascimento", "numeroregistro", "categoria", "validade"],
-  "crlv-e": ["placa", "renavam", "marcamodelo", "chassi", "anofabricacao", "cor"],
+  "cnh-e": ["nome", "cpf", "datanascimento", "numeroregistro", "categoria", "categoriahabilitacao", "validade"],
+  "crlv-e": ["placa", "renavam", "marcamodelo", "chassi", "anofabricacao", "anofabricacaomodelo", "cor"],
   "cin": ["nome", "cpf", "datanascimento", "numerocin", "numerodocumento", "dataemissao"],
 };
 
