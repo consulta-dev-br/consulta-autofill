@@ -1,5 +1,11 @@
 # @consulta-dev/autofill
 
+## 0.1.27
+
+### Patch Changes
+
+- Session/bootstrap preparation now retries across transient proxy 5xx responses without a JSON envelope (e.g. a 502 while the service restarts) instead of failing with "resposta incompatível"; valid-envelope errors remain definitive.
+
 ## 0.1.26
 
 ### Patch Changes
