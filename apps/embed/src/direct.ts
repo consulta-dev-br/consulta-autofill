@@ -32,7 +32,7 @@ type ReviewFieldPresentation = {
   wide?: boolean;
 };
 
-type OrderedReviewField = {
+export type OrderedReviewField = {
   key: string;
   value: string;
   presentation: ReviewFieldPresentation;
@@ -202,6 +202,43 @@ const REVIEW_FIELD_PRESENTATION: Record<string, ReviewFieldPresentation> = {
   area_atuacao: { label: "Área de atuação", order: 100, wide: true },
   identificacao: { label: "Identificação", order: 101, wide: true },
   cidade_uf: { label: "Cidade/UF", order: 102 },
+  uf_rg: { label: "UF do RG", order: 87 },
+  naturalidade_uf: { label: "UF de naturalidade", order: 87 },
+  uf_naturalidade: { label: "UF de naturalidade", order: 87 },
+  emissor_rg: { label: "Emissor do RG", order: 87 },
+  titulo_eleitor: { label: "Título de eleitor", order: 88 },
+  cargo: { label: "Cargo", order: 89, wide: true },
+  data_admissao: { label: "Data de admissão", order: 90 },
+  tipo_sanguineo: { label: "Tipo sanguíneo", order: 91 },
+  tipo_sangue: { label: "Tipo sanguíneo", order: 91 },
+  grupo_sanguineo: { label: "Grupo sanguíneo", order: 91 },
+  fator_rh: { label: "Fator RH", order: 91 },
+  orgao: { label: "Órgão", order: 92, wide: true },
+  funcao: { label: "Função", order: 93, wide: true },
+  especialidade: { label: "Especialidade", order: 94, wide: true },
+  orgao_origem_nome: { label: "Órgão de origem", order: 95, wide: true },
+  orgao_origem_cnpj: { label: "CNPJ do órgão de origem", order: 96 },
+  orgao_exercicio_nome: { label: "Órgão de exercício", order: 97, wide: true },
+  orgao_exercicio_cnpj: { label: "CNPJ do órgão de exercício", order: 98 },
+  regime_juridico: { label: "Regime jurídico", order: 99 },
+  situacao_servidor: { label: "Situação do servidor", order: 100 },
+  situacao: { label: "Situação", order: 100 },
+  data_geracao: { label: "Data de geração", order: 101 },
+  hora_geracao: { label: "Hora de geração", order: 101 },
+  data_rg: { label: "Data do RG", order: 102 },
+  matricula: { label: "Matrícula", order: 102 },
+  matricula_siape: { label: "Matrícula SIAPE", order: 102 },
+  vinculo: { label: "Vínculo", order: 103 },
+  cargo_de_origem: { label: "Cargo de origem", order: 103, wide: true },
+  cargo_emprego: { label: "Cargo/emprego", order: 103, wide: true },
+  data_de_ingresso: { label: "Data de ingresso", order: 104 },
+  orgao_cnpj: { label: "CNPJ do órgão", order: 105 },
+  num_pis: { label: "PIS/PASEP", order: 106 },
+  local_emissao: { label: "Local de emissão", order: 86, wide: true },
+  registro_crea: { label: "Registro CREA", order: 107 },
+  expedicao: { label: "Expedição", order: 108 },
+  ano_modelo: { label: "Ano do modelo", order: 140 },
+  codigo_seguranca: { label: "Código de segurança", order: 109 },
   license_plate: { label: "Placa", order: 110 },
   placa: { label: "Placa", order: 110 },
   renavam: { label: "RENAVAM", order: 120 },
@@ -231,7 +268,7 @@ const COMPACT_REVIEW_FIELD_PRESENTATION: Record<string, ReviewFieldPresentation>
   Object.entries(REVIEW_FIELD_PRESENTATION).map(([key, presentation]) => [compactReviewFieldKey(key), presentation]),
 );
 
-function reviewFieldPresentation(key: string, documentType?: string): ReviewFieldPresentation {
+export function reviewFieldPresentation(key: string, documentType?: string): ReviewFieldPresentation {
   const base = REVIEW_FIELD_PRESENTATION[key] || COMPACT_REVIEW_FIELD_PRESENTATION[compactReviewFieldKey(key)] || {
     // Engine field names may arrive camelCase (e.g. filiacaoMae): split the
     // humps before humanizing so labels never render as one glued word.
@@ -256,7 +293,35 @@ function reviewFieldPresentation(key: string, documentType?: string): ReviewFiel
  * disclosure. The extra inputs remain mounted, so confirmation never drops a
  * field just because the compact review starts closed.
  */
-function splitReviewFields(fields: OrderedReviewField[], preserveOrder = false): { primary: OrderedReviewField[]; additional: OrderedReviewField[] } {
+/**
+ * Primary review fields per known document kind, in display order (compact
+ * keys so API aliases match). Vehicle documents must lead with vehicle
+ * identity, not person fields that happen to sort first globally.
+ */
+const PRIMARY_REVIEW_KEYS: Record<string, readonly string[]> = {
+  "cnh-e": ["nome", "cpf", "datanascimento", "numeroregistro", "categoria", "validade"],
+  "crlv-e": ["placa", "renavam", "marcamodelo", "chassi", "anofabricacao", "cor"],
+  "cin": ["nome", "cpf", "datanascimento", "numerocin", "numerodocumento", "dataemissao"],
+};
+
+/**
+ * Orders fields for review: curated primaries for the document kind first
+ * (in the kind's own order), everything else in payload order. Unknown
+ * ("other") templates keep pure payload order.
+ */
+export function orderReviewFields(fields: OrderedReviewField[], documentType: string): OrderedReviewField[] {
+  const primary = PRIMARY_REVIEW_KEYS[documentType];
+  if (!primary) return [...fields];
+  return fields
+    .map((field, index) => {
+      const rank = primary.indexOf(compactReviewFieldKey(field.key));
+      return { field, rank: rank >= 0 ? rank : primary.length + index };
+    })
+    .sort((left, right) => left.rank - right.rank)
+    .map((entry) => entry.field);
+}
+
+export function splitReviewFields(fields: OrderedReviewField[], preserveOrder = false): { primary: OrderedReviewField[]; additional: OrderedReviewField[] } {
   if (fields.length <= MAX_PRIMARY_REVIEW_FIELDS) return { primary: fields, additional: [] };
   if (preserveOrder) {
     return { primary: fields.slice(0, MAX_PRIMARY_REVIEW_FIELDS), additional: fields.slice(MAX_PRIMARY_REVIEW_FIELDS) };
@@ -711,10 +776,8 @@ export class DirectScanner {
     // Known document kinds keep the curated CNH/CRLV/CIN ordering. Generic
     // ("other") templates keep the engine's payload order, which is the only
     // meaningful ordering for documents we do not curate.
-    const orderedFields = documentType === "other"
-      ? presentedFields
-      : presentedFields.sort((left, right) => left.presentation.order - right.presentation.order || left.presentation.label.localeCompare(right.presentation.label));
-    const { primary, additional } = splitReviewFields(orderedFields, documentType === "other");
+    const orderedFields = orderReviewFields(presentedFields, documentType);
+    const { primary, additional } = splitReviewFields(orderedFields, true);
     const appendField = ({ key, value, presentation }: OrderedReviewField, target: HTMLElement) => {
       const field = document.createElement("div");
       field.className = "field";
