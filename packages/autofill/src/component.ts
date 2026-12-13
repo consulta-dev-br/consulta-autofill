@@ -166,10 +166,38 @@ export async function withTransientRetry<T>(
   throw lastError;
 }
 
+/** Transient preparation failure (e.g. a 5xx without a JSON envelope while the service restarts). Safe to retry. */
+export class TransientPreparationError extends Error {
+  constructor(message = "Falha transitória ao preparar o scanner.") {
+    super(message);
+    this.name = "TransientPreparationError";
+  }
+}
+
+/**
+ * Fetches and parses JSON, retrying transient failures: network errors,
+ * timeouts, and 5xx responses without a `{success, ...}` envelope (a raw
+ * proxy 502 while the service is being recreated parses as null here).
+ * A 5xx WITH a valid envelope is definitive and returned to the caller;
+ * any received 2xx/4xx response is likewise returned untouched.
+ */
+export async function fetchJsonWithTransientRetry(
+  doFetch: (signal: AbortSignal) => Promise<Response>,
+  options: { signal?: AbortSignal; attempts?: number; delayMs?: number; timeoutMs?: number } = {},
+): Promise<{ response: Response; body: unknown }> {
+  return withTransientRetry(async (signal) => {
+    const response = await doFetch(signal);
+    const body: unknown = await response.json().catch(() => null);
+    const hasEnvelope = isRecord(body) && typeof body.success === "boolean";
+    if (response.status >= 500 && !hasEnvelope) throw new TransientPreparationError();
+    return { response, body };
+  }, options);
+}
+
 /** Maps raw network/timeout failures to a message the end user can act on. */
 export function preparationErrorMessage(error: unknown): string {
   const name = (error as { name?: string } | null)?.name;
-  if (name === "TimeoutError" || error instanceof TypeError) {
+  if (name === "TimeoutError" || name === "TransientPreparationError" || error instanceof TypeError) {
     return "Não foi possível preparar o scanner. Verifique sua conexão e tente novamente.";
   }
   return error instanceof Error ? error.message : "Não foi possível abrir o Consulta Autofill.";
@@ -485,7 +513,9 @@ export class ConsultaAutofillElement extends HTMLElementBase {
 
   private async createPartnerSession(signal: AbortSignal): Promise<AutofillSession> {
     const endpoint = this.partnerEndpoint("session");
-    const response = await withTransientRetry((attemptSignal) => fetch(endpoint, {
+    // A proxy 502 without a JSON envelope during a service restart must not
+    // surface as "resposta incompatível": retry across the restart window.
+    const { response, body } = await fetchJsonWithTransientRetry((attemptSignal) => fetch(endpoint, {
       method: "POST",
       credentials: "same-origin",
       headers: { "Content-Type": "application/json" },
@@ -494,8 +524,7 @@ export class ConsultaAutofillElement extends HTMLElementBase {
         document_type: this.documentType(),
       }),
       signal: attemptSignal,
-    }), { signal });
-    const body: unknown = await response.json().catch(() => null);
+    }), { signal, attempts: 4, delayMs: 3_000, timeoutMs: 15_000 });
     if (!isSessionResponse(body)) throw new Error("O endpoint de sessão retornou uma resposta incompatível.");
     if (!response.ok || !body.success) throw new Error(responseMessage(body, "Não foi possível criar uma sessão Autofill."));
     if (body.data.project_id !== this.requiredProjectId()) throw new Error("A sessão retornou um projeto diferente do componente.");
@@ -504,7 +533,7 @@ export class ConsultaAutofillElement extends HTMLElementBase {
 
   private async bootstrapDirectSession(session: AutofillSession, signal: AbortSignal): Promise<DirectScannerConfig> {
     const url = trustedRemoteUrl(session.bootstrap_url, "O bootstrap do Autofill");
-    const response = await withTransientRetry((attemptSignal) => fetch(url, {
+    const { response, body } = await fetchJsonWithTransientRetry((attemptSignal) => fetch(url, {
       method: "POST",
       mode: "cors",
       credentials: "omit",
@@ -512,8 +541,7 @@ export class ConsultaAutofillElement extends HTMLElementBase {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ session_token: session.session_token, parent_origin: window.location.origin }),
       signal: attemptSignal,
-    }), { signal });
-    const body: unknown = await response.json().catch(() => null);
+    }), { signal, attempts: 3, delayMs: 2_000, timeoutMs: 15_000 });
     const config = bootstrapConfig(body, session);
     if (!response.ok || !config) throw new Error(responseMessage(body, "Não foi possível validar esta sessão Autofill."));
     return config;
