@@ -42,7 +42,7 @@ describe("classificação local de QR genérico (sem enviar ao motor)", () => {
   });
 
   it("mantém payloads VIO fora da classificação genérica", () => {
-    const binaryVio = new Uint8Array([0x64, 0x00, 0x00, 0x00, 0x05, 0x01]);
+    const binaryVio = new Uint8Array([0x64, 0x00, 0x00, 0x00, 0x05, 0x01, 0x02]);
     const textHeaderVio = bytesOf("5cbd9f8f02\x00\x53\x00\x10");
     const qrCode1Vio = bytesOf("60c09ffc01c-abcDEF123\\assinatura");
     expect(isLikelyVioPayload(binaryVio)).toBe(true);
