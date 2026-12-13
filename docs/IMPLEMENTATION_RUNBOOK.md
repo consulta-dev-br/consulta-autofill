@@ -16,6 +16,28 @@ logs ou prompts.
 O navegador nunca recebe a chave da Consulta. Ele usa somente o `project-id`
 público, uma sessão efêmera e endpoints same-origin do parceiro.
 
+## Estado atual (2026-12-12)
+
+- **Release vigente: v0.1.22**, publicada no GitHub Releases e no CDN
+  (`cdn.consulta.dev.br`, assets imutáveis com SRI/SHA-256). O npm ainda
+  **não** foi publicado — falta completar escopo `@consulta-dev` + Trusted
+  Publishing/OIDC (ver seção Release abaixo).
+- **Em produção:** demo pública em `autofill.consulta.dev.br` e consumo no
+  `recall.consulta.dev.br`, ambos servindo os assets da release vigente.
+- **Runtime direto é o caminho padrão** (sem iframe): o componente importa o
+  scanner do CDN e o monta no Shadow DOM. O shell legado em
+  `embed.consulta.dev.br` continua apenas para compatibilidade.
+- **Leitura de arquivo/PDF:** tentativas exaustivas com binarizadores
+  alternativos, sharpen, escalas (0,5×/3×) e tiles sobrepostos da página
+  inteira; teto de 8,38 MP e renderização de PDF até 3072px. A câmera mantém
+  passe único por frame. O botão aquece sessão/runtime no hover/foco.
+- **Decode:** o retorno é o documento efetivamente lido (com seu tipo),
+  desde que habilitado no projeto — o `document-type` da sessão é preferência
+  de fluxo, não filtro. No CRLV-e, `chassi` é exposto quando o template do
+  payload o traz (ex.: CRLV Digital).
+- **Organização:** este repo e o `.github` são da organização
+  `consulta-dev-br`; app e motor ficam em repos privados da mesma org.
+
 ## Retomada segura
 
 1. Confirme o checkout e preserve trabalho alheio antes de editar:
@@ -69,16 +91,16 @@ corpus público; ela não substitui o corpus privado nem a matriz física.
 
 ## Release e distribuição
 
-Antes da primeira publicação, o mantenedor precisa prover fora do Git:
+GitHub Release e CDN já estão operacionais (bucket R2, domínio
+`cdn.consulta.dev.br`, smoke público e host `embed.consulta.dev.br` no ar).
+Para completar o terceiro canal, o mantenedor ainda precisa prover fora do Git:
 
-- escopo npm `@consulta-dev` com Trusted Publishing/OIDC para esta workflow;
-- bucket R2 exclusivo, domínio `cdn.consulta.dev.br`, CORS público somente
-  para leitura e credencial S3 de menor privilégio;
-- variáveis e secrets do R2 no ambiente GitHub `release`, não em arquivos ou
-  variáveis locais do repositório;
-- configuração do host `embed.consulta.dev.br` conforme o
-  [contrato de deploy](EMBED_DEPLOYMENT.md);
+- escopo npm `@consulta-dev` com Trusted Publishing/OIDC para esta workflow
+  (único pré-requisito externo pendente; até lá, integre pela versão exata do CDN);
 - uma tag `v<semver>` apontando para um commit alcançável pela `main` protegida.
+
+Variáveis/secrets do R2 ficam no ambiente GitHub `release`, nunca em arquivos
+do repositório.
 
 A workflow **Release artifacts** primeiro produz uma coleção única com
 tarballs, assets de CDN, SRI, SHA-256 e SBOM. Os jobs que publicam npm,
@@ -107,7 +129,7 @@ clientes, CPF, CNH, CRLV, URLs privadas ou respostas da API.
 
 O Autofill só está pronto para um parceiro real quando a ponte server-to-server
 foi revisada na stack escolhida, o projeto privado autoriza a origem HTTPS
-exata, a release exata foi publicada pelos três canais aprovados, o CDN passou
-o smoke test, a CSP/Permissions Policy está configurada e a matriz de
-compatibilidade exigida foi concluída. Até lá, mantenha o uso em demonstração
-ou beta controlado.
+exata, a release exata está publicada no CDN/GitHub (e no npm quando o canal
+abrir), o CDN passou o smoke test, a CSP/Permissions Policy está configurada e
+a matriz de compatibilidade exigida foi concluída. Até lá, mantenha o uso em
+demonstração ou beta controlado.
