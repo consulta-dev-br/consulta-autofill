@@ -1,5 +1,11 @@
 # @consulta-dev/autofill
 
+## 0.1.25
+
+### Patch Changes
+
+- First-load resilience: session/bootstrap fetches get per-attempt timeouts and one transient retry, the direct runtime import retries once, QR engine prepare retries once from a fresh engine, network/timeout failures surface an actionable message, and hosts can warm up via the new public `prepare()` on intent (hover/focus/pointerdown).
+
 ## 0.1.24
 
 ### Patch Changes
