@@ -1,5 +1,11 @@
 # @consulta-dev/autofill
 
+## 0.1.23
+
+### Patch Changes
+
+- Review now leads with each document kind's own primary fields (vehicle identity on CRLV-e, person identity on CNH-e/CIN) and uses complete Portuguese labels for common catalog fields.
+
 ## 0.1.22
 
 ### Patch Changes
