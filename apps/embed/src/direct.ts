@@ -319,18 +319,25 @@ export class DirectScanner {
   }
 
   private async prepareScanner(): Promise<EmbedQrScanner> {
-    const scanner = await this.scanner();
-    try {
-      await scanner.prepare();
-      return scanner;
-    } catch (cause) {
-      if (this.engine === scanner) {
-        scanner.dispose();
-        this.engine = null;
-        this.enginePromise = null;
+    // One retry from a fresh engine: on a cold first load (mobile especially)
+    // the WASM/Worker startup can fail transiently, and a fresh engine
+    // usually succeeds where the half-initialized one cannot.
+    let lastCause: unknown;
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const scanner = await this.scanner();
+      try {
+        await scanner.prepare();
+        return scanner;
+      } catch (cause) {
+        lastCause = cause;
+        if (this.engine === scanner) {
+          scanner.dispose();
+          this.engine = null;
+          this.enginePromise = null;
+        }
       }
-      throw cause;
     }
+    throw lastCause;
   }
 
   private async pdfjs(): Promise<PdfJsModule> {
