@@ -1,5 +1,11 @@
 # @consulta-dev/autofill
 
+## 0.1.24
+
+### Patch Changes
+
+- Primary-field aliases: `categoriahabilitacao` and `anofabricacaomodelo` (the compacted API keys) now rank as primary on CNH-e/CRLV-e reviews.
+
 ## 0.1.23
 
 ### Patch Changes
