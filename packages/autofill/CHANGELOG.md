@@ -1,5 +1,11 @@
 # @consulta-dev/autofill
 
+## 0.1.26
+
+### Patch Changes
+
+- Generic QR codes are identified and displayed locally instead of being sent to the document engine: Pix (BR Code) organized into key/amount/receiver/txid, plus URLs, Wi-Fi cards, vCard/MECARD, mailto/tel/sms/geo, JSON, free text and unknown binary payloads, with copy/open actions.
+
 ## 0.1.25
 
 ### Patch Changes
